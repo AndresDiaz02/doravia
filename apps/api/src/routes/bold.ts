@@ -2,7 +2,7 @@ import { Router } from "express";
 import { db, plans, tenants, bold_payments, user_accesos, comisiones_contador } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import { authenticate } from "../middleware/auth.js";
-import { verifyAccessToken } from "../services/auth.service.js";
+import { validateAccessSession } from "../services/auth.service.js";
 import { bold, generarFirma, BOLD_IDENTITY_KEY } from "../services/bold.service.js";
 import { resolverMontoBold, type CicloPago } from "../lib/bold-monto.js";
 import { activarSuscripcionProducto } from "../services/product-subscription.service.js";
@@ -161,7 +161,7 @@ router.get("/status/:reference_id", async (req, res) => {
     }
     let tenantId: string;
     try {
-      const payload = verifyAccessToken(header.slice(7));
+      const { payload } = await validateAccessSession(header.slice(7));
       tenantId = payload.tenantId;
     } catch {
       return res.status(401).json({ error: "Token inválido o expirado." });

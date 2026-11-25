@@ -285,6 +285,7 @@ router.get("/externos", async (req, res) => {
       role: user_accesos.role,
       permisos_contables: user_accesos.permisos_contables,
       permisos_dian: user_accesos.permisos_dian,
+      membresia_activa: user_accesos.activo,
       created_at: user_accesos.created_at,
       nombre: users.nombre,
       email: users.email,
@@ -371,7 +372,8 @@ router.patch("/externo/:accesoId", async (req, res) => {
 
   if (!acceso) return res.status(404).json({ error: "Acceso no encontrado." });
 
-  const { permisos_contables, permisos_dian } = req.body;
+  const { permisos_contables, permisos_dian, activo } = req.body;
+  if (activo !== undefined && typeof activo !== "boolean") return res.status(400).json({ error: "activo debe ser booleano." });
 
   if (permisos_contables === true && acceso.role !== "contador") {
     return res.status(422).json({ error: "Los permisos contables solo aplican al rol Contador." });
@@ -383,13 +385,14 @@ router.patch("/externo/:accesoId", async (req, res) => {
   const [actualizado] = await db
     .update(user_accesos)
     .set({
+      ...(activo !== undefined && { activo }),
       ...(permisos_contables !== undefined && { permisos_contables }),
       ...(permisos_dian !== undefined && { permisos_dian }),
     })
     .where(eq(user_accesos.id, acceso.id))
     .returning();
 
-  void audit({ tenantId: req.tenantId, userId: req.userId, accion: "acceso_externo.modificado", entidadTipo: "user_acceso", entidadId: acceso.id, detalle: { permisos_contables, permisos_dian }, ip: req.ip });
+  void audit({ tenantId: req.tenantId, userId: req.userId, accion: "acceso_externo.modificado", entidadTipo: "user_acceso", entidadId: acceso.id, detalle: { permisos_contables, permisos_dian, activo }, ip: req.ip });
   res.json(actualizado);
 });
 

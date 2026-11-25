@@ -2,8 +2,9 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { createHash, randomBytes } from "crypto";
 import { db, users, tenants, plans, refresh_tokens, user_accesos, pending_registrations } from "@workspace/db";
-import { eq, and, inArray, ilike } from "drizzle-orm";
+import { eq, and, inArray, ilike, isNull, gt } from "drizzle-orm";
 import crypto from "node:crypto";
+import { currentAccess, lockedAccess, assertStamp, type AuthorizationStamp } from "./session-access.service.js";
 import type { User } from "@workspace/db";
 
 const ACCESS_TTL_SECONDS = 60 * 60;   // 1 hora
@@ -25,16 +26,18 @@ export interface AccessPayload {
   permisos_contables: boolean;
   permisos_dian: boolean;
   type: "access";
+  authorization: AuthorizationStamp;
 }
 
 export interface SelectionPayload {
   sub: string;
   type: "selection";
+  userVersion: number;
 }
 
 // ── Helpers JWT ──────────────────────────────────────────────────────────────
 
-export function signAccessToken(user: User, tenantId: string, role?: string, permisos_contables?: boolean, permisos_dian?: boolean): string {
+export function signAccessToken(user: User, tenantId: string, role?: string, permisos_contables?: boolean, permisos_dian?: boolean, authorization?: AuthorizationStamp): string {
   const payload: AccessPayload = {
     sub: user.id,
     tenantId,
@@ -42,33 +45,68 @@ export function signAccessToken(user: User, tenantId: string, role?: string, per
     permisos_contables: permisos_contables ?? user.permisos_contables,
     permisos_dian: permisos_dian ?? user.permisos_dian,
     type: "access",
+    authorization: authorization ?? { userVersion: user.auth_version ?? 0, membershipId: null, membershipVersion: 0 },
   };
   return jwt.sign(payload, jwtSecret(), { expiresIn: ACCESS_TTL_SECONDS });
 }
 
-function signSelectionToken(userId: string): string {
-  const payload: SelectionPayload = { sub: userId, type: "selection" };
+function signSelectionToken(userId: string, userVersion: number): string {
+  const payload: SelectionPayload = { sub: userId, type: "selection", userVersion };
   return jwt.sign(payload, jwtSecret(), { expiresIn: SELECTION_TTL_SECONDS });
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function verifyAccessToken(token: string): AccessPayload {
-  return jwt.verify(token, jwtSecret()) as AccessPayload;
+  const payload = jwt.verify(token, jwtSecret(), { algorithms: ["HS256"] }) as AccessPayload;
+  const stamp = payload.authorization;
+  if (payload.type !== "access" || !UUID.test(payload.sub ?? "") || !UUID.test(payload.tenantId ?? "")
+    || !stamp || !Number.isSafeInteger(stamp.userVersion) || stamp.userVersion < 0
+    || !Number.isSafeInteger(stamp.membershipVersion) || stamp.membershipVersion < 0
+    || (stamp.membershipId !== null && !UUID.test(stamp.membershipId ?? ""))) {
+    throw new Error("Token de acceso inválido. Inicia sesión de nuevo.");
+  }
+  return payload;
+}
+
+/** The signature authenticates identity; the database supplies current authority. */
+export async function validateAccessSession(token: string) {
+  const payload = verifyAccessToken(token);
+  const access = await currentAccess(payload.sub, payload.tenantId);
+  assertStamp(payload.authorization, access.stamp);
+  return { payload, access };
 }
 
 function hashToken(raw: string): string {
   return createHash("sha256").update(raw).digest("hex");
 }
 
-export async function createRefreshToken(userId: string, tenantId: string): Promise<string> {
+type TokenWriter = Pick<typeof db, "insert">;
+async function insertRefreshToken(userId: string, tenantId: string, stamp: AuthorizationStamp, writer: TokenWriter) {
   const raw = randomBytes(32).toString("base64url");
-  const expiresAt = new Date();
-  expiresAt.setDate(expiresAt.getDate() + REFRESH_TTL_DAYS);
-
-  await db
-    .insert(refresh_tokens)
-    .values({ user_id: userId, tenant_id: tenantId, token_hash: hashToken(raw), expires_at: expiresAt });
-
+  const expiresAt = new Date(Date.now() + REFRESH_TTL_DAYS * 86400_000);
+  await writer.insert(refresh_tokens).values({ user_id: userId, tenant_id: tenantId, token_hash: hashToken(raw), expires_at: expiresAt,
+    auth_user_version: stamp.userVersion, auth_membership_id: stamp.membershipId, auth_membership_version: stamp.membershipVersion });
   return raw;
+}
+
+export async function createRefreshToken(userId: string, tenantId: string): Promise<string> {
+  return db.transaction(async (tx) => {
+    const access = await lockedAccess(userId, tenantId, tx);
+    return insertRefreshToken(userId, tenantId, access.stamp, tx);
+  });
+}
+
+async function issueSession(userId: string, tenantId: string, expected?: { passwordHash?: string; userVersion?: number }) {
+  return db.transaction(async (tx) => {
+    const a = await lockedAccess(userId, tenantId, tx);
+    if ((expected?.passwordHash !== undefined && a.user.password_hash !== expected.passwordHash)
+      || (expected?.userVersion !== undefined && a.stamp.userVersion !== expected.userVersion)) {
+      throw new Error("Las credenciales cambiaron. Inicia sesión de nuevo.");
+    }
+    const accessToken = signAccessToken(a.user, tenantId, a.role, a.contable, a.dian, a.stamp);
+    const refreshToken = await insertRefreshToken(userId, tenantId, a.stamp, tx);
+    return { user: { ...sinHash(a.user), role: a.role, permisos_contables: a.contable, permisos_dian: a.dian }, tenant: a.tenant, accessToken, refreshToken };
+  });
 }
 
 // ── Registro ─────────────────────────────────────────────────────────────────
@@ -270,7 +308,7 @@ export async function login(email: string, password: string) {
   const accesosExtra = await db
     .select({ tenant_id: user_accesos.tenant_id, role: user_accesos.role })
     .from(user_accesos)
-    .where(eq(user_accesos.user_id, user.id));
+    .where(and(eq(user_accesos.user_id, user.id), eq(user_accesos.activo, true)));
 
   const entradasSinDuplicados = [
     { tenant_id: user.tenant_id, role: user.role as string },
@@ -286,16 +324,19 @@ export async function login(email: string, password: string) {
       .limit(1);
     if (!tenant) throw new Error("La empresa está inactiva. Contacta a soporte.");
 
-    const accessToken = signAccessToken(user, tenant.id);
-    const refreshToken = await createRefreshToken(user.id, tenant.id);
-    return { user: sinHash(user), tenant, accessToken, refreshToken };
+    return issueSession(user.id, tenant.id, { passwordHash: user.password_hash });
+  }
+
+  const [freshUser] = await db.select().from(users).where(and(eq(users.id, user.id), eq(users.activo, true))).limit(1);
+  if (!freshUser || freshUser.password_hash !== user.password_hash || freshUser.auth_version !== user.auth_version) {
+    throw new Error("Las credenciales cambiaron. Inicia sesión de nuevo.");
   }
 
   // Múltiples empresas — devolver lista para selección
   const tenantRows = await db
     .select({ id: tenants.id, nombre: tenants.nombre, nit: tenants.nit, activo: tenants.activo })
     .from(tenants)
-    .where(inArray(tenants.id, entradasSinDuplicados.map((e) => e.tenant_id)));
+    .where(and(inArray(tenants.id, entradasSinDuplicados.map((e) => e.tenant_id)), eq(tenants.activo, true)));
 
   const empresas = tenantRows
     .filter((t) => t.activo)
@@ -308,7 +349,7 @@ export async function login(email: string, password: string) {
 
   return {
     requiresEmpresaSelect: true as const,
-    selectionToken: signSelectionToken(user.id),
+    selectionToken: signSelectionToken(user.id, user.auth_version),
     empresas,
   };
 }
@@ -316,85 +357,13 @@ export async function login(email: string, password: string) {
 // ── Seleccionar empresa (paso 2 del login multi-empresa) ─────────────────────
 
 export async function selectEmpresa(selectionToken: string, tenantId: string) {
-  let payload: SelectionPayload;
-  try {
-    payload = jwt.verify(selectionToken, jwtSecret()) as SelectionPayload;
-  } catch {
-    throw new Error("El tiempo para seleccionar empresa expiró. Vuelve a iniciar sesión.");
-  }
-  if (payload.type !== "selection") throw new Error("Token inválido.");
-
-  const [user] = await db
-    .select()
-    .from(users)
-    .where(and(eq(users.id, payload.sub), eq(users.activo, true)))
-    .limit(1);
-  if (!user) throw new Error("Usuario no encontrado.");
-
-  let role = user.role as string;
-  let permisos_contables = user.permisos_contables;
-  let permisos_dian = user.permisos_dian;
-  if (user.tenant_id !== tenantId) {
-    const [acceso] = await db
-      .select({ role: user_accesos.role, permisos_contables: user_accesos.permisos_contables, permisos_dian: user_accesos.permisos_dian })
-      .from(user_accesos)
-      .where(and(eq(user_accesos.user_id, user.id), eq(user_accesos.tenant_id, tenantId)))
-      .limit(1);
-    if (!acceso) throw new Error("No tienes acceso a esa empresa.");
-    role = acceso.role;
-    permisos_contables = acceso.permisos_contables;
-    permisos_dian = acceso.permisos_dian;
-  }
-
-  const [tenant] = await db
-    .select()
-    .from(tenants)
-    .where(and(eq(tenants.id, tenantId), eq(tenants.activo, true)))
-    .limit(1);
-  if (!tenant) throw new Error("Empresa inactiva o no encontrada.");
-
-  const accessToken = signAccessToken(user, tenant.id, role, permisos_contables, permisos_dian);
-  const refreshToken = await createRefreshToken(user.id, tenant.id);
-
-  return { user: sinHash(user), tenant, accessToken, refreshToken };
+  const payload = jwt.verify(selectionToken, jwtSecret(), { algorithms: ["HS256"] }) as SelectionPayload;
+  if (payload.type !== "selection" || !UUID.test(payload.sub ?? "") || !Number.isSafeInteger(payload.userVersion)) throw new Error("Token de selección inválido.");
+  return issueSession(payload.sub, tenantId, { userVersion: payload.userVersion });
 }
 
-// ── Cambiar empresa (usuario ya autenticado) ──────────────────────────────────
-
 export async function cambiarEmpresa(userId: string, tenantId: string) {
-  const [user] = await db
-    .select()
-    .from(users)
-    .where(and(eq(users.id, userId), eq(users.activo, true)))
-    .limit(1);
-  if (!user) throw new Error("Usuario no encontrado.");
-
-  let role = user.role as string;
-  let permisos_contables = user.permisos_contables;
-  let permisos_dian = user.permisos_dian;
-  if (user.tenant_id !== tenantId) {
-    const [acceso] = await db
-      .select({ role: user_accesos.role, permisos_contables: user_accesos.permisos_contables, permisos_dian: user_accesos.permisos_dian })
-      .from(user_accesos)
-      .where(and(eq(user_accesos.user_id, user.id), eq(user_accesos.tenant_id, tenantId)))
-      .limit(1);
-    if (!acceso) throw new Error("No tienes acceso a esa empresa.");
-    role = acceso.role;
-    permisos_contables = acceso.permisos_contables;
-    permisos_dian = acceso.permisos_dian;
-  }
-
-  const [tenant] = await db
-    .select()
-    .from(tenants)
-    .where(and(eq(tenants.id, tenantId), eq(tenants.activo, true)))
-    .limit(1);
-  if (!tenant) throw new Error("Empresa no encontrada o inactiva.");
-
-  const accessToken = signAccessToken(user, tenant.id, role, permisos_contables, permisos_dian);
-  const refreshToken = await createRefreshToken(user.id, tenant.id);
-
-  return { user: sinHash(user), tenant, accessToken, refreshToken };
+  return issueSession(userId, tenantId);
 }
 
 // ── Listar todas las empresas accesibles ─────────────────────────────────────
@@ -403,14 +372,14 @@ export async function getEmpresasUsuario(userId: string, currentTenantId: string
   const [user] = await db
     .select({ id: users.id, tenant_id: users.tenant_id, role: users.role })
     .from(users)
-    .where(eq(users.id, userId))
+    .where(and(eq(users.id, userId), eq(users.activo, true)))
     .limit(1);
   if (!user) return [];
 
   const accesosExtra = await db
     .select({ tenant_id: user_accesos.tenant_id, role: user_accesos.role })
     .from(user_accesos)
-    .where(eq(user_accesos.user_id, userId));
+    .where(and(eq(user_accesos.user_id, userId), eq(user_accesos.activo, true)));
 
   const entradasSinDuplicados = [
     { tenant_id: user.tenant_id, role: user.role as string },
@@ -420,7 +389,7 @@ export async function getEmpresasUsuario(userId: string, currentTenantId: string
   const tenantRows = await db
     .select({ id: tenants.id, nombre: tenants.nombre, nit: tenants.nit })
     .from(tenants)
-    .where(inArray(tenants.id, entradasSinDuplicados.map((e) => e.tenant_id)));
+    .where(and(inArray(tenants.id, entradasSinDuplicados.map((e) => e.tenant_id)), eq(tenants.activo, true)));
 
   return tenantRows.map((t) => ({
     tenant_id: t.id,
@@ -434,49 +403,21 @@ export async function getEmpresasUsuario(userId: string, currentTenantId: string
 // ── Refresh ──────────────────────────────────────────────────────────────────
 
 export async function refreshAccessToken(rawToken: string) {
-  const [token] = await db
-    .select()
-    .from(refresh_tokens)
-    .where(eq(refresh_tokens.token_hash, hashToken(rawToken)))
-    .limit(1);
-
-  if (!token) throw new Error("Refresh token inválido.");
-  if (token.revoked_at) throw new Error("Refresh token revocado.");
-  if (new Date(token.expires_at) < new Date()) throw new Error("Refresh token expirado.");
-
-  const [user] = await db
-    .select()
-    .from(users)
-    .where(and(eq(users.id, token.user_id), eq(users.activo, true)))
-    .limit(1);
-  if (!user) throw new Error("Usuario no encontrado o inactivo.");
-
-  // Preservar el rol y permisos correctos para el tenant del token
-  let role = user.role as string;
-  let permisos_contables = user.permisos_contables;
-  let permisos_dian = user.permisos_dian;
-  if (user.tenant_id !== token.tenant_id) {
-    const [acceso] = await db
-      .select({ role: user_accesos.role, permisos_contables: user_accesos.permisos_contables, permisos_dian: user_accesos.permisos_dian })
-      .from(user_accesos)
-      .where(and(eq(user_accesos.user_id, user.id), eq(user_accesos.tenant_id, token.tenant_id)))
-      .limit(1);
-    if (acceso) {
-      role = acceso.role;
-      permisos_contables = acceso.permisos_contables;
-      permisos_dian = acceso.permisos_dian;
-    }
-  }
-
-  await db
-    .update(refresh_tokens)
-    .set({ revoked_at: new Date() })
-    .where(eq(refresh_tokens.id, token.id));
-
-  const accessToken = signAccessToken(user, token.tenant_id, role, permisos_contables, permisos_dian);
-  const newRefreshToken = await createRefreshToken(user.id, token.tenant_id);
-
-  return { accessToken, refreshToken: newRefreshToken };
+  return db.transaction(async (tx) => {
+    const [token] = await tx.select().from(refresh_tokens).where(eq(refresh_tokens.token_hash, hashToken(rawToken))).limit(1);
+    if (!token || token.revoked_at || token.expires_at <= new Date()) throw new Error("Refresh token inválido, revocado o expirado.");
+    const a = await lockedAccess(token.user_id, token.tenant_id, tx);
+    assertStamp({ userVersion: token.auth_user_version, membershipId: token.auth_membership_id, membershipVersion: token.auth_membership_version }, a.stamp);
+    // Atomic single-use rotation: exactly one concurrent request wins. On any
+    // later insert/signing failure the transaction restores the original token.
+    const [claimed] = await tx.update(refresh_tokens).set({ revoked_at: new Date() }).where(and(
+      eq(refresh_tokens.id, token.id), isNull(refresh_tokens.revoked_at), gt(refresh_tokens.expires_at, new Date()),
+    )).returning({ id: refresh_tokens.id });
+    if (!claimed) throw new Error("Refresh token ya utilizado o revocado.");
+    const accessToken = signAccessToken(a.user, token.tenant_id, a.role, a.contable, a.dian, a.stamp);
+    const refreshToken = await insertRefreshToken(a.user.id, token.tenant_id, a.stamp, tx);
+    return { accessToken, refreshToken };
+  });
 }
 
 // ── Logout ───────────────────────────────────────────────────────────────────
@@ -502,7 +443,10 @@ export async function cambiarPassword(
   if (!valida) throw new Error("La contraseña actual es incorrecta.");
 
   const password_hash = await bcrypt.hash(newPassword, 12);
-  await db.update(users).set({ password_hash }).where(eq(users.id, user.id));
+  const [changed] = await db.update(users).set({ password_hash }).where(and(
+    eq(users.id, user.id), eq(users.activo, true), eq(users.password_hash, user.password_hash),
+  )).returning({ id: users.id });
+  if (!changed) throw new Error("Las credenciales cambiaron. Inicia sesión de nuevo.");
 }
 
 // ── Helper ───────────────────────────────────────────────────────────────────

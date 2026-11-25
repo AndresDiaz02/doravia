@@ -427,7 +427,7 @@ router.get("/me", authenticate, async (req, res) => {
       ...user,
       role: req.userRole,
       // El permiso viene del acceso activo (usuario propio o acceso externo),
-      // por eso se toma del token autenticado y no del registro base del usuario.
+      // revalidado en BD por authenticate, no de claims históricos ni del usuario base.
       permisos_dian: req.userDian,
       permisos_contables: req.userContable,
       is_fundador: fundadorList.includes(user.email.toLowerCase()),
@@ -562,13 +562,15 @@ router.post("/resetear-password", async (req, res) => {
     const password_hash = await bcrypt.hash(new_password, 12);
 
     await db.transaction(async (tx) => {
+      const [claimed] = await tx.update(password_reset_tokens).set({ used: true }).where(and(
+        eq(password_reset_tokens.id, resetToken.id),
+        eq(password_reset_tokens.used, false),
+        gt(password_reset_tokens.expires_at, new Date()),
+      )).returning({ id: password_reset_tokens.id });
+      if (!claimed) throw new Error("El enlace ya fue utilizado o expiró.");
       await tx.update(users)
         .set({ password_hash })
         .where(eq(users.id, resetToken.user_id));
-
-      await tx.update(password_reset_tokens)
-        .set({ used: true })
-        .where(eq(password_reset_tokens.id, resetToken.id));
     });
 
     res.json({ ok: true, message: "Contraseña actualizada correctamente." });

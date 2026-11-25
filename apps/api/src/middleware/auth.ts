@@ -1,5 +1,5 @@
 import type { Request, Response, NextFunction } from "express";
-import { verifyAccessToken } from "../services/auth.service.js";
+import { validateAccessSession } from "../services/auth.service.js";
 import type { TenantWithPlan } from "../lib/tenant.js";
 import { getTenantWithPlan } from "../lib/tenant.js";
 
@@ -36,12 +36,12 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
   const token = header.slice(7);
 
   try {
-    const payload = verifyAccessToken(token);
+    const { payload, access } = await validateAccessSession(token);
     req.tenantId = payload.tenantId;
     req.userId = payload.sub;
-    req.userRole = payload.role;
-    req.userContable = payload.permisos_contables ?? false;
-    req.userDian = payload.permisos_dian ?? false;
+    req.userRole = access.role;
+    req.userContable = access.contable;
+    req.userDian = access.dian;
     req.tenant = await getTenantWithPlan(payload.tenantId);
   } catch {
     return res.status(401).json({ error: "Token inválido o expirado." });

@@ -1044,6 +1044,40 @@ const migrations = [
   // ventas existentes sin migraciones destructivas.
   `ALTER TABLE clientes ADD COLUMN IF NOT EXISTS puntos_fidelidad integer NOT NULL DEFAULT 0`,
   `ALTER TABLE ventas_pos ADD COLUMN IF NOT EXISTS puntos_fidelidad_otorgados integer NOT NULL DEFAULT 0`,
+  // SEC-003: versioned authorization, additive upgrade. Legacy sessions require login.
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_version integer NOT NULL DEFAULT 0`,
+  `ALTER TABLE user_accesos ADD COLUMN IF NOT EXISTS activo boolean NOT NULL DEFAULT true`,
+  `ALTER TABLE user_accesos ADD COLUMN IF NOT EXISTS auth_version integer NOT NULL DEFAULT 0`,
+  `ALTER TABLE refresh_tokens ADD COLUMN IF NOT EXISTS auth_user_version integer NOT NULL DEFAULT -1`,
+  `ALTER TABLE refresh_tokens ADD COLUMN IF NOT EXISTS auth_membership_id uuid`,
+  `ALTER TABLE refresh_tokens ADD COLUMN IF NOT EXISTS auth_membership_version integer NOT NULL DEFAULT -1`,
+  // Database triggers cover every existing mutation path (including POS password reset).
+  // Do not permit application updates to reset the version or resurrect an old session.
+  `CREATE OR REPLACE FUNCTION sec003_user_auth_version() RETURNS trigger LANGUAGE plpgsql AS $$
+   BEGIN
+     NEW.auth_version := OLD.auth_version;
+     IF (NEW.password_hash, NEW.activo, NEW.tenant_id, NEW.role, NEW.permisos_contables, NEW.permisos_dian)
+        IS DISTINCT FROM (OLD.password_hash, OLD.activo, OLD.tenant_id, OLD.role, OLD.permisos_contables, OLD.permisos_dian)
+     THEN NEW.auth_version := OLD.auth_version + 1; END IF;
+     RETURN NEW;
+   END $$`,
+  `CREATE OR REPLACE FUNCTION sec003_membership_auth_version() RETURNS trigger LANGUAGE plpgsql AS $$
+   BEGIN
+     NEW.auth_version := OLD.auth_version;
+     IF (NEW.activo, NEW.user_id, NEW.tenant_id, NEW.role, NEW.permisos_contables, NEW.permisos_dian)
+        IS DISTINCT FROM (OLD.activo, OLD.user_id, OLD.tenant_id, OLD.role, OLD.permisos_contables, OLD.permisos_dian)
+     THEN NEW.auth_version := OLD.auth_version + 1; END IF;
+     RETURN NEW;
+   END $$`,
+  `DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='sec003_user_auth_version' AND tgrelid='users'::regclass) THEN
+      CREATE TRIGGER sec003_user_auth_version BEFORE UPDATE ON users FOR EACH ROW EXECUTE FUNCTION sec003_user_auth_version();
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname='sec003_membership_auth_version' AND tgrelid='user_accesos'::regclass) THEN
+      CREATE TRIGGER sec003_membership_auth_version BEFORE UPDATE ON user_accesos FOR EACH ROW EXECUTE FUNCTION sec003_membership_auth_version();
+    END IF;
+  END $$`,
+
 ];
 
 for (const migration of migrations) {

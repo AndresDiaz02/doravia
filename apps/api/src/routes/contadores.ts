@@ -154,6 +154,7 @@ router.get("/mis-empresas", authenticate, requireContadorRegistrado, async (req,
       .where(and(
         eq(user_accesos.user_id, req.userId),
         eq(user_accesos.role, "contador"),
+        eq(user_accesos.activo, true),
       ))
       .orderBy(tenants.nombre);
 

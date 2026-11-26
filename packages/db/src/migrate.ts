@@ -1,4 +1,5 @@
 import postgres from "postgres";
+import { installBoldPaymentIntegrity } from "./bold-payment-integrity.ts";
 import { installTenantIntegrity } from "./tenant-integrity.ts";
 import { is } from "drizzle-orm";
 import { PgTable, getTableConfig } from "drizzle-orm/pg-core";
@@ -1100,6 +1101,13 @@ catch (err) {
   console.error(err instanceof Error ? err.message : "Unknown integrity error");
   await sql.end();
   process.exit(1);
+}
+
+try { await installBoldPaymentIntegrity(sql); }
+catch (err) {
+  console.error("PAY002 migration failed; existing payments preserved.");
+  console.error(err instanceof Error ? err.message : "Unknown payment migration error");
+  await sql.end(); process.exit(1);
 }
 
 // ── Verificación de drift entre schema Drizzle y BD real ─────────────────────

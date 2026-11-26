@@ -2,13 +2,14 @@ import { useEffect, useState } from "react";
 import { useSearchParams, Link, useNavigate } from "react-router-dom";
 import { CheckCircle, XCircle, Clock } from "lucide-react";
 import { apiFetch, ApiError } from "../lib/api";
+import { boldPaymentStatus } from "../lib/bold-payment-status";
 import { useAuth } from "../lib/auth";
 
 export default function ResultadoPago() {
   const [params] = useSearchParams();
   const { plan: authPlan } = useAuth();
   const navigate = useNavigate();
-  const [status, setStatus] = useState<"loading" | "approved" | "declined" | "pending">("loading");
+  const [status, setStatus] = useState<"loading" | "approved" | "declined" | "pending" | "activation_pending">("loading");
   const [isRegistro, setIsRegistro] = useState(false);
   const [registroError, setRegistroError] = useState<string | null>(null);
 
@@ -33,11 +34,6 @@ export default function ResultadoPago() {
   useEffect(() => {
     // Flujo Bold: ?ref=DORAVIA-xxx
     if (esBold) {
-      const statusParam = params.get("status");
-      if (statusParam === "approved") {
-        setStatus("approved");
-        return;
-      }
       // Consultar estado en la API
       verificarPagoBold(refBold);
       return;
@@ -63,13 +59,12 @@ export default function ResultadoPago() {
 
   async function verificarPagoBold(referenceId: string, intento = 1) {
     try {
-      const data = await apiFetch<{ estado: string; transaction_id?: string }>(
+      const data = await apiFetch<{ estado: string; application_state: string; transaction_id?: string }>(
         `/api/pagos/bold/status/${referenceId}`,
       );
-      if (data.estado === "APPROVED") {
-        setStatus("approved");
-      } else if (data.estado === "REJECTED" || data.estado === "FAILED") {
-        setStatus("declined");
+      const result = boldPaymentStatus(data.estado, data.application_state);
+      if (result !== "pending") {
+        setStatus(result);
       } else if (intento < 6) {
         // RUNNING o PENDING — reintentar
         setTimeout(() => verificarPagoBold(referenceId, intento + 1), 2500);
@@ -115,6 +110,7 @@ export default function ResultadoPago() {
 
   const icons = {
     loading: <div className="w-16 h-16 border-4 border-action border-t-transparent rounded-full animate-spin mx-auto" />,
+    activation_pending: <Clock className="w-16 h-16 text-amber-500 mx-auto" />,
     approved: <CheckCircle className="w-16 h-16 text-green-600 mx-auto" />,
     declined: <XCircle className="w-16 h-16 text-red-500 mx-auto" />,
     pending:  <Clock className="w-16 h-16 text-amber-500 mx-auto" />,
@@ -124,6 +120,10 @@ export default function ResultadoPago() {
     loading: {
       title: isRegistro ? "Activando tu cuenta…" : "Verificando pago…",
       desc: "Espera un momento.",
+    },
+    activation_pending: {
+      title: "Pago recibido; activación pendiente",
+      desc: "Conserva tu referencia para consultar la activación. No repitas el pago; si la revisión continúa pendiente, contacta a soporte.",
     },
     approved: {
       title: isRegistro ? "¡Cuenta activada!" : "¡Pago exitoso!",

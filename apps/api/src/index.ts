@@ -70,6 +70,7 @@ import { iniciarCronAlertasCobro } from "./jobs/alertas-cobro.js";
 import { iniciarCronTrialExpiry } from "./jobs/trial-expiry.js";
 import { iniciarCronResetConsumoDian } from "./jobs/reset-consumo-dian.js";
 import { iniciarCronNotificaciones } from "./jobs/notification-dispatch.js";
+import { iniciarCronBoldPayments } from "./jobs/bold-payment-reconciliation.js";
 import { iniciarCronRenovacionNomina } from "./jobs/nomina-renovacion.js";
 import { db } from "@workspace/db";
 import { sql } from "drizzle-orm";
@@ -288,4 +289,5 @@ app.listen(PORT, () => {
   iniciarCronResetConsumoDian();
   iniciarCronNotificaciones();
   iniciarCronRenovacionNomina();
+  iniciarCronBoldPayments();
 });

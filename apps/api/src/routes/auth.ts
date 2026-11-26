@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db, users, tenants, plans, pending_registrations, password_reset_tokens, bold_payments, contador_registrations } from "@workspace/db";
-import { eq, and, ilike, gt, isNull } from "drizzle-orm";
+import { eq, and, ilike, gt, isNull, sql } from "drizzle-orm";
 import { createHash, randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { authenticate } from "../middleware/auth.js";
@@ -160,6 +160,7 @@ router.post("/register-from-payment", async (req, res) => {
     return res.status(400).json({ error: "La contraseña debe tener al menos 8 caracteres." });
   }
 
+  let verifiedPaymentId: string | undefined;
   try {
     const emailNormalizado = email.trim().toLowerCase();
     const ahora = new Date();
@@ -183,6 +184,10 @@ router.post("/register-from-payment", async (req, res) => {
       return res.status(403).json({ error: "No se pudo verificar la identidad del comprador." });
     }
 
+    if (pago.application_state !== "AWAITING_REGISTRATION" || !pago.provider_confirmation || !pago.purchase_snapshot) {
+      return res.status(422).json({ error: "El pago requiere verificación completa antes de activar la cuenta." });
+    }
+
     // Validaciones de unicidad
     const [nitExistente] = await db.select({ id: tenants.id }).from(tenants).where(eq(tenants.nit, nit)).limit(1);
     if (nitExistente) return res.status(422).json({ error: "Ya existe una empresa registrada con ese NIT." });
@@ -202,11 +207,17 @@ router.post("/register-from-payment", async (req, res) => {
     planFin.setFullYear(planFin.getFullYear() + 1);
     const password_hash = await bcrypt.hash(password, 12);
 
+    verifiedPaymentId = pago.id;
+    const paymentIntegrity = await import("../services/bold-payment-integrity.service.js");
+    await paymentIntegrity.beginBoldRegistrationAttempt(pago.id);
     const { tenant, user } = await db.transaction(async (tx) => {
-      const [consumido] = await tx.update(bold_payments).set({ registro_secret_used_at: ahora, updated_at: ahora })
+      await tx.execute(sql`SET LOCAL lock_timeout = '5s'`);
+      await tx.execute(sql`SET LOCAL statement_timeout = '30s'`);
+      const [consumido] = await tx.update(bold_payments).set({ registro_secret_used_at: sql`statement_timestamp()`, updated_at: sql`statement_timestamp()` })
         .where(and(
           eq(bold_payments.reference_id, bold_reference),
           eq(bold_payments.estado, "APPROVED"),
+          eq(bold_payments.application_state, "AWAITING_REGISTRATION"),
           eq(bold_payments.registro_email, emailNormalizado),
           eq(bold_payments.registro_secret_hash, hashRegistrationSecret(registration_secret)),
           eq(bold_payments.plan_id, planSlug),
@@ -214,7 +225,7 @@ router.post("/register-from-payment", async (req, res) => {
           eq(bold_payments.monto, String(montoEsperado)),
           isNull(bold_payments.tenant_id),
           isNull(bold_payments.registro_secret_used_at),
-          gt(bold_payments.registro_secret_expires_at, ahora),
+          gt(bold_payments.registro_secret_expires_at, sql`clock_timestamp()`),
         )).returning({ id: bold_payments.id });
       if (!consumido) throw new Error("El pago ya fue usado, expiró o no coincide con el registro.");
       const [tenant] = await tx.insert(tenants).values({
@@ -239,6 +250,7 @@ router.post("/register-from-payment", async (req, res) => {
       await tx.update(bold_payments).set({ tenant_id: tenant.id, updated_at: ahora })
         .where(eq(bold_payments.id, consumido.id));
 
+      await paymentIntegrity.applyBoldPaymentInTransaction(tx, consumido.id, true);
       return { tenant, user };
     });
 
@@ -254,8 +266,11 @@ router.post("/register-from-payment", async (req, res) => {
     const { password_hash: _ph, ...userSinHash } = user;
     return res.status(201).json({ tenant, user: userSinHash, accessToken, refreshToken });
   } catch (err) {
-    if (err instanceof Error) return res.status(422).json({ error: err.message });
-    throw err;
+    if (verifiedPaymentId) {
+      try { await (await import("../services/bold-payment-integrity.service.js")).noteBoldRegistrationFailure(verifiedPaymentId); }
+      catch { console.error("[PAY002] Registration failure audit unavailable; payment retained."); }
+    }
+    return res.status(422).json({ error: "No se pudo completar el registro. Conserva tu referencia; si la cuenta ya se creó, inicia sesión con tu contraseña." });
   }
 });
 

@@ -24,7 +24,7 @@ async function boldFetch(method: string, path: string): Promise<BoldResult> {
     if (res.status === 204) return { ok: true };
     const json = (await res.json()) as Record<string, unknown>;
     if (!res.ok) {
-      console.error(`[Bold] ${method} ${path} → ${res.status}:`, JSON.stringify(json));
+      console.error(`[Bold] Voucher request rejected: HTTP ${res.status}`);
       return { ok: false, error: `Error Bold ${res.status}`, status: res.status, data: json };
     }
     return { ok: true, data: json };
@@ -53,8 +53,9 @@ export function generarFirma(reference_id: string, amount: number, currency = "C
 
 // La llave de identidad (API key) es pública — se embebe en el botón JS del cliente
 export const BOLD_IDENTITY_KEY = BOLD_API_KEY;
+export function boldCheckoutConfigured() { return Boolean(BOLD_API_KEY && BOLD_SECRET_KEY); }
 
 export const bold = {
   // Consultar estado de una transacción via la API del botón de pagos Bold
-  estadoPago: (reference_id: string) => boldFetch("GET", `/v2/payment-voucher/${reference_id}`),
+  estadoPago: (reference_id: string) => boldFetch("GET", `/v2/payment-voucher/${encodeURIComponent(reference_id)}`),
 };

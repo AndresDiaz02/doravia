@@ -34,7 +34,7 @@ export default function RegistroPostPago() {
       return;
     }
     if (!registrationSecret) {
-      setError("No encontramos el secreto de registro. Por seguridad, inicia una nueva compra desde este navegador.");
+      setError("No encontramos el secreto de registro. Conserva tu referencia y solicita una recuperación segura a soporte. No repitas un pago ya realizado.");
       setVerificando(false);
       return;
     }
@@ -43,9 +43,11 @@ export default function RegistroPostPago() {
 
   async function verificarPago() {
     try {
-      const data = await apiFetch<{ estado: string }>(`/api/pagos/bold/public/status/${ref}`);
-      if (data.estado === "APPROVED") {
+      const data = await apiFetch<{ estado: string; application_state: string }>(`/api/pagos/bold/public/status/${ref}`);
+      if (data.estado === "APPROVED" && data.application_state === "AWAITING_REGISTRATION") {
         setPagoValido(true);
+      } else if (data.estado === "APPROVED") {
+        setError("Tu pago fue recibido y requiere revisión antes de activar la cuenta. Conserva tu referencia y no vuelvas a pagar.");
       } else {
         setError(`El pago aún no está confirmado (estado: ${data.estado}). Espera unos segundos y recarga la página.`);
       }

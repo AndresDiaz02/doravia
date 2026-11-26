@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { apiFetch } from "../lib/api";
+import { apiFetch, ApiError } from "../lib/api";
 
 interface IntentResponse {
   reference_id: string;
@@ -55,8 +55,8 @@ export default function PagoBold({
       if (isPublic && !data.registration_secret) throw new Error("No se recibió el secreto de registro.");
       if (isPublic) sessionStorage.setItem(`doravia:registro:${data.reference_id}`, data.registration_secret!);
       setIntent(data);
-    } catch {
-      setError("No se pudo iniciar el pago. Intenta de nuevo.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudo iniciar el pago. Intenta de nuevo.");
     } finally {
       setCargando(false);
     }

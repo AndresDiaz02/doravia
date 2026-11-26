@@ -13,5 +13,6 @@
   "devDependencies": {
     "playwright": "^1.61.1",
     "typescript": "^5.5.0"
-  }
+  },
+  "packageManager": "pnpm@11.13.1"
 }

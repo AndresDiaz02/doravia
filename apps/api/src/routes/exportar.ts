@@ -43,7 +43,7 @@ router.get("/facturas", async (req, res) => {
         cufe: facturas.cufe,
       })
       .from(facturas)
-      .innerJoin(clientes, eq(facturas.cliente_id, clientes.id))
+      .innerJoin(clientes, and(eq(facturas.cliente_id, clientes.id), eq(clientes.tenant_id, facturas.tenant_id)))
       .where(and(...condiciones))
       .orderBy(desc(facturas.fecha_emision));
 
@@ -135,7 +135,7 @@ router.get("/retenciones", async (req, res) => {
       })
       .from(retenciones_factura)
       .innerJoin(facturas, eq(retenciones_factura.factura_id, facturas.id))
-      .innerJoin(clientes, eq(facturas.cliente_id, clientes.id))
+      .innerJoin(clientes, and(eq(facturas.cliente_id, clientes.id), eq(clientes.tenant_id, facturas.tenant_id)))
       .where(and(...condiciones))
       .orderBy(retenciones_factura.tipo, clientes.nombre);
 
@@ -191,8 +191,8 @@ router.get("/inventario", async (req, res) => {
         notas:           movimientos_inventario.observaciones,
       })
       .from(movimientos_inventario)
-      .innerJoin(productos, eq(movimientos_inventario.producto_id, productos.id))
-      .innerJoin(bodegas, eq(movimientos_inventario.bodega_id, bodegas.id))
+      .innerJoin(productos, and(eq(movimientos_inventario.producto_id, productos.id), eq(productos.tenant_id, movimientos_inventario.tenant_id)))
+      .innerJoin(bodegas, and(eq(movimientos_inventario.bodega_id, bodegas.id), eq(bodegas.tenant_id, movimientos_inventario.tenant_id)))
       .where(eq(movimientos_inventario.tenant_id, req.tenantId))
       .orderBy(desc(movimientos_inventario.created_at));
 
@@ -288,7 +288,7 @@ router.get("/gastos", async (req, res) => {
         observaciones:     gastos.observaciones,
       })
       .from(gastos)
-      .leftJoin(proveedores, eq(gastos.proveedor_id, proveedores.id))
+      .leftJoin(proveedores, and(eq(gastos.proveedor_id, proveedores.id), eq(proveedores.tenant_id, gastos.tenant_id)))
       .where(and(...condiciones))
       .orderBy(desc(gastos.fecha));
 
@@ -350,7 +350,7 @@ router.get("/cotizaciones", async (req, res) => {
         total: cotizaciones.total,
       })
       .from(cotizaciones)
-      .innerJoin(clientes, eq(cotizaciones.cliente_id, clientes.id))
+      .innerJoin(clientes, and(eq(cotizaciones.cliente_id, clientes.id), eq(clientes.tenant_id, cotizaciones.tenant_id)))
       .where(and(...condiciones))
       .orderBy(desc(cotizaciones.fecha_emision));
 
@@ -412,8 +412,8 @@ router.get("/notas-credito", async (req, res) => {
         factura_numero: facturas.numero,
       })
       .from(notas_credito)
-      .innerJoin(clientes, eq(notas_credito.cliente_id, clientes.id))
-      .innerJoin(facturas, eq(notas_credito.factura_id, facturas.id))
+      .innerJoin(clientes, and(eq(notas_credito.cliente_id, clientes.id), eq(clientes.tenant_id, notas_credito.tenant_id)))
+      .innerJoin(facturas, and(eq(notas_credito.factura_id, facturas.id), eq(facturas.tenant_id, notas_credito.tenant_id)))
       .where(and(...condiciones))
       .orderBy(desc(notas_credito.fecha_emision));
 
@@ -476,8 +476,8 @@ router.get("/notas-debito", async (req, res) => {
         factura_numero: facturas.numero,
       })
       .from(notas_debito)
-      .innerJoin(clientes, eq(notas_debito.cliente_id, clientes.id))
-      .innerJoin(facturas, eq(notas_debito.factura_id, facturas.id))
+      .innerJoin(clientes, and(eq(notas_debito.cliente_id, clientes.id), eq(clientes.tenant_id, notas_debito.tenant_id)))
+      .innerJoin(facturas, and(eq(notas_debito.factura_id, facturas.id), eq(facturas.tenant_id, notas_debito.tenant_id)))
       .where(and(...condiciones))
       .orderBy(desc(notas_debito.fecha_emision));
 
@@ -621,7 +621,7 @@ router.get("/kardex/:productoId", async (req, res) => {
         bodega: bodegas.nombre,
       })
       .from(movimientos_inventario)
-      .innerJoin(bodegas, eq(movimientos_inventario.bodega_id, bodegas.id))
+      .innerJoin(bodegas, and(eq(movimientos_inventario.bodega_id, bodegas.id), eq(bodegas.tenant_id, movimientos_inventario.tenant_id)))
       .where(and(eq(movimientos_inventario.producto_id, productoId), eq(movimientos_inventario.tenant_id, req.tenantId)))
       .orderBy(movimientos_inventario.created_at);
 

@@ -12,7 +12,7 @@ router.get("/facturas/:id/pdf", async (req, res) => {
     const [row] = await db
       .select({ factura: facturas, cliente: clientes })
       .from(facturas)
-      .innerJoin(clientes, eq(facturas.cliente_id, clientes.id))
+      .innerJoin(clientes, and(eq(facturas.cliente_id, clientes.id), eq(clientes.tenant_id, facturas.tenant_id)))
       .where(and(eq(facturas.id, req.params.id), eq(facturas.tenant_id, req.tenantId)))
       .limit(1);
 
@@ -44,7 +44,7 @@ router.get("/cotizaciones/:id/pdf", async (req, res) => {
     const [row] = await db
       .select({ cotizacion: cotizaciones, cliente: clientes })
       .from(cotizaciones)
-      .innerJoin(clientes, eq(cotizaciones.cliente_id, clientes.id))
+      .innerJoin(clientes, and(eq(cotizaciones.cliente_id, clientes.id), eq(clientes.tenant_id, cotizaciones.tenant_id)))
       .where(and(eq(cotizaciones.id, req.params.id), eq(cotizaciones.tenant_id, req.tenantId)))
       .limit(1);
 
@@ -82,7 +82,7 @@ router.get("/facturas/:id/recibo", async (req, res) => {
     const [row] = await db
       .select({ factura: facturas, cliente: clientes })
       .from(facturas)
-      .innerJoin(clientes, eq(facturas.cliente_id, clientes.id))
+      .innerJoin(clientes, and(eq(facturas.cliente_id, clientes.id), eq(clientes.tenant_id, facturas.tenant_id)))
       .where(and(eq(facturas.id, req.params.id), eq(facturas.tenant_id, req.tenantId)))
       .limit(1);
 

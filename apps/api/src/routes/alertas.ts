@@ -25,7 +25,7 @@ router.get("/cobro", async (req, res) => {
         },
       })
       .from(facturas)
-      .innerJoin(clientes, eq(facturas.cliente_id, clientes.id))
+      .innerJoin(clientes, and(eq(facturas.cliente_id, clientes.id), eq(clientes.tenant_id, facturas.tenant_id)))
       .where(
         and(
           eq(facturas.tenant_id, req.tenantId),

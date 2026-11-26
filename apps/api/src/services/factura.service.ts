@@ -1,3 +1,4 @@
+import { assertOwnedIds } from "./tenant-references.service.js";
 import * as Sentry from "@sentry/node";
 import { db, facturas, items_factura, resoluciones_dian, clientes, retenciones_factura, tenants, bodegas } from "@workspace/db";
 import type { ResolucionDian } from "@workspace/db";
@@ -112,6 +113,10 @@ export async function crearFactura(tenant: TenantWithPlan, input: CrearFacturaIn
 
   if (!cliente) throw new Error("Cliente no encontrado.");
 
+  // Resolve all optional product/service and retention references before allocating a number.
+  await assertOwnedIds(tenant.id, "productos", input.items.map((item) => item.producto_id));
+  await assertOwnedIds(tenant.id, "retenciones_config", (input.retenciones ?? []).map((r) => r.config_id));
+
   let bodegaId = input.bodega_id ?? null;
   if (bodegaId) {
     const [bodega] = await db.select({ id: bodegas.id }).from(bodegas)
@@ -165,6 +170,8 @@ export async function crearFactura(tenant: TenantWithPlan, input: CrearFacturaIn
   // evitar la race condition donde dos requests concurrentes generan el mismo número.
   let resolucion!: ResolucionDian;
   const factura = await db.transaction(async (tx) => {
+    await assertOwnedIds(tenant.id, "productos", input.items.map((item) => item.producto_id), tx);
+    await assertOwnedIds(tenant.id, "retenciones_config", (input.retenciones ?? []).map((r) => r.config_id), tx);
     // Lock de la fila de resolución — garantiza consecutivo único
     const [resolucionLocked] = await tx
       .select()
@@ -286,7 +293,7 @@ export async function crearFactura(tenant: TenantWithPlan, input: CrearFacturaIn
           estado_dian: "emitida",
           error_dian: null,
         })
-        .where(eq(facturas.id, factura.id))
+        .where(and(eq(facturas.id, factura.id), eq(facturas.tenant_id, factura.tenant_id)))
         .returning();
 
       // Plemsi ya confirmó la emisión antes de contabilizar esta factura.
@@ -440,5 +447,5 @@ async function guardarResultadoPlemsi(factura: Factura, resultado: ResultadoPlem
       estado_dian: resultado.ok ? "emitida" : "error",
       error_dian: resultado.ok ? null : (resultado.error ?? null),
     })
-    .where(eq(facturas.id, factura.id));
+    .where(and(eq(facturas.id, factura.id), eq(facturas.tenant_id, factura.tenant_id)));
 }

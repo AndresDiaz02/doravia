@@ -29,8 +29,8 @@ router.get("/", async (req, res) => {
         `.mapWith(Number),
       })
       .from(movimientos_inventario)
-      .innerJoin(productos, eq(movimientos_inventario.producto_id, productos.id))
-      .innerJoin(bodegas, eq(movimientos_inventario.bodega_id, bodegas.id))
+      .innerJoin(productos, and(eq(movimientos_inventario.producto_id, productos.id), eq(productos.tenant_id, movimientos_inventario.tenant_id)))
+      .innerJoin(bodegas, and(eq(movimientos_inventario.bodega_id, bodegas.id), eq(bodegas.tenant_id, movimientos_inventario.tenant_id)))
       .where(eq(movimientos_inventario.tenant_id, req.tenantId))
       .groupBy(
         movimientos_inventario.producto_id,
@@ -136,7 +136,7 @@ router.get("/kardex/:producto_id", async (req, res) => {
         bodega: { id: bodegas.id, nombre: bodegas.nombre },
       })
       .from(movimientos_inventario)
-      .innerJoin(bodegas, eq(movimientos_inventario.bodega_id, bodegas.id))
+      .innerJoin(bodegas, and(eq(movimientos_inventario.bodega_id, bodegas.id), eq(bodegas.tenant_id, movimientos_inventario.tenant_id)))
       .where(condicion)
       .orderBy(movimientos_inventario.created_at);
 
@@ -173,8 +173,8 @@ router.get("/movimientos", async (req, res) => {
         bodega: { id: bodegas.id, nombre: bodegas.nombre },
       })
       .from(movimientos_inventario)
-      .innerJoin(productos, eq(movimientos_inventario.producto_id, productos.id))
-      .innerJoin(bodegas, eq(movimientos_inventario.bodega_id, bodegas.id))
+      .innerJoin(productos, and(eq(movimientos_inventario.producto_id, productos.id), eq(productos.tenant_id, movimientos_inventario.tenant_id)))
+      .innerJoin(bodegas, and(eq(movimientos_inventario.bodega_id, bodegas.id), eq(bodegas.tenant_id, movimientos_inventario.tenant_id)))
       .where(eq(movimientos_inventario.tenant_id, req.tenantId))
       .orderBy(desc(movimientos_inventario.created_at))
       .limit(200);

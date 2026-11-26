@@ -1,4 +1,5 @@
 import postgres from "postgres";
+import { installTenantIntegrity } from "./tenant-integrity.ts";
 import { is } from "drizzle-orm";
 import { PgTable, getTableConfig } from "drizzle-orm/pg-core";
 import * as schema from "./schema/index.ts";
@@ -1090,6 +1091,15 @@ for (const migration of migrations) {
     await sql.end();
     process.exit(1);
   }
+}
+
+// SEC-004: atomic relational ownership checks; never repairs historical rows.
+try { await installTenantIntegrity(sql); }
+catch (err) {
+  console.error("SEC004 integrity migration failed; no business data was repaired or deleted.");
+  console.error(err instanceof Error ? err.message : "Unknown integrity error");
+  await sql.end();
+  process.exit(1);
 }
 
 // ── Verificación de drift entre schema Drizzle y BD real ─────────────────────

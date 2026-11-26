@@ -1,3 +1,4 @@
+import { assertOwnedIds, TenantReferenceError } from "../services/tenant-references.service.js";
 import { Router } from "express";
 import { db, gastos, proveedores } from "@workspace/db";
 import { eq, and, desc, isNull, lt } from "drizzle-orm";
@@ -120,7 +121,7 @@ router.get("/", async (req, res) => {
       proveedor_nombre: proveedores.nombre,
     })
     .from(gastos)
-    .leftJoin(proveedores, eq(gastos.proveedor_id, proveedores.id))
+    .leftJoin(proveedores, and(eq(gastos.proveedor_id, proveedores.id), eq(proveedores.tenant_id, gastos.tenant_id)))
     .where(eq(gastos.tenant_id, req.tenantId))
     .orderBy(desc(gastos.fecha))
     .limit(limit)
@@ -150,7 +151,7 @@ router.get("/cuentas-por-pagar", async (req, res) => {
       proveedor_nombre: proveedores.nombre,
     })
     .from(gastos)
-    .leftJoin(proveedores, eq(gastos.proveedor_id, proveedores.id))
+    .leftJoin(proveedores, and(eq(gastos.proveedor_id, proveedores.id), eq(proveedores.tenant_id, gastos.tenant_id)))
     .where(
       and(
         eq(gastos.tenant_id, req.tenantId),
@@ -171,7 +172,7 @@ router.get("/:id", async (req, res) => {
       proveedor: { id: proveedores.id, nombre: proveedores.nombre, nit: proveedores.nit },
     })
     .from(gastos)
-    .leftJoin(proveedores, eq(gastos.proveedor_id, proveedores.id))
+    .leftJoin(proveedores, and(eq(gastos.proveedor_id, proveedores.id), eq(proveedores.tenant_id, gastos.tenant_id)))
     .where(and(eq(gastos.id, req.params.id), eq(gastos.tenant_id, req.tenantId)))
     .limit(1);
 
@@ -198,6 +199,12 @@ router.post("/", requireContableOperativo, async (req, res) => {
   }
   if (isNaN(ivaNum) || ivaNum < 0) {
     return res.status(400).json({ error: "El IVA no puede ser negativo." });
+  }
+
+  try { await assertOwnedIds(req.tenantId, "proveedores", [proveedor_id]); }
+  catch (err) {
+    if (err instanceof TenantReferenceError) return res.status(422).json({ error: err.message });
+    return res.status(500).json({ error: "No se pudieron validar las referencias." });
   }
 
   const total = Number((montoNum + ivaNum).toFixed(2));
@@ -251,6 +258,12 @@ router.patch("/:id", requireContableOperativo, async (req, res) => {
   }
   if (iva !== undefined && (isNaN(ivaNum) || ivaNum < 0)) {
     return res.status(400).json({ error: "El IVA no puede ser negativo." });
+  }
+
+  try { await assertOwnedIds(req.tenantId, "proveedores", [proveedor_id]); }
+  catch (err) {
+    if (err instanceof TenantReferenceError) return res.status(422).json({ error: err.message });
+    return res.status(500).json({ error: "No se pudieron validar las referencias." });
   }
 
   const aprobandoAhora = estado === "aprobado" && gasto.estado !== "aprobado" && !gasto.asiento_id;

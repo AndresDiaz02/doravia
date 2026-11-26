@@ -1,3 +1,4 @@
+import { assertOwnedIds, TenantReferenceError } from "../services/tenant-references.service.js";
 import { Router } from "express";
 import { db, cajas_pos, turnos_pos, ventas_pos, items_venta_pos, pagos_venta_pos, productos, movimientos_inventario, bodegas, fiados, items_fiado, abonos_fiado, citas_pos, gastos_caja_pos, devoluciones_pos, resoluciones_dian, clientes } from "@workspace/db";
 import type { GrameraConfig } from "@workspace/db";
@@ -1085,6 +1086,7 @@ router.get("/fiados/:id", async (req, res) => {
 });
 
 router.post("/fiados", async (req, res) => {
+  try {
   const { nombre_cliente, telefono_cliente, cliente_id, caja_id, fecha_vencimiento, notas, items } =
     req.body as {
       nombre_cliente: string;
@@ -1115,6 +1117,10 @@ router.post("/fiados", async (req, res) => {
     total: Number((item.cantidad * item.precio_unitario).toFixed(2)),
   }));
   const monto_total = itemsNormalizados.reduce((s, i) => s + i.total, 0);
+
+  await assertOwnedIds(req.tenantId, "clientes", [cliente_id]);
+  await assertOwnedIds(req.tenantId, "cajas_pos", [caja_id]);
+  await assertOwnedIds(req.tenantId, "productos", items.map((item) => item.producto_id));
 
   const fiado = await db.transaction(async (tx) => {
   const [fiado] = await tx.insert(fiados).values({
@@ -1163,7 +1169,7 @@ router.post("/fiados", async (req, res) => {
           .set({ stock_actual: sql`COALESCE(stock_actual, 0) - ${Number(item.cantidad)}` })
           .where(condicionStockFiado)
           .returning({ id: productos.id });
-        if (!permiteInventarioNegativo && descontado.length !== 1) {
+        if (descontado.length !== 1) {
           throw new Error(`Stock insuficiente para ${item.descripcion}.`);
         }
         await tx.insert(movimientos_inventario).values({
@@ -1186,6 +1192,11 @@ router.post("/fiados", async (req, res) => {
   } catch { /* plan sin contabilidad */ }
 
   res.status(201).json(fiado);
+  } catch (err) {
+    if (err instanceof TenantReferenceError) return res.status(422).json({ error: err.message });
+    console.error("[POS fiados]", err);
+    return res.status(422).json({ error: "No se pudo registrar el fiado. Revisa las referencias y el inventario." });
+  }
 });
 
 router.post("/fiados/:id/abonos", async (req, res) => {

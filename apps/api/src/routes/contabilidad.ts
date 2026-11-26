@@ -1,3 +1,4 @@
+import { assertOwnedIds, TenantReferenceError } from "../services/tenant-references.service.js";
 import { Router } from "express";
 import { db, asientos_contables, lineas_asiento, cuentas_contables, periodos_contables, gastos, facturas, ventas_pos, items_venta_pos } from "@workspace/db";
 import { eq, and, gte, lte, isNull, isNotNull, or, desc, sum, inArray, sql, count } from "drizzle-orm";
@@ -896,6 +897,8 @@ router.post("/plan-cuentas", requireAccountingLevel(1), requireContableOperativo
       return res.status(400).json({ error: "El código solo puede contener dígitos." });
     }
 
+    await assertOwnedIds(req.tenantId, "cuentas_contables", [padre_id], db, { shared: true });
+
     // Verificar que el código no esté ya en uso para este tenant (o en sistema)
     const [existente] = await db
       .select({ id: cuentas_contables.id })
@@ -925,6 +928,7 @@ router.post("/plan-cuentas", requireAccountingLevel(1), requireContableOperativo
 
     res.status(201).json(nueva);
   } catch (err) {
+    if (err instanceof TenantReferenceError) return res.status(422).json({ error: err.message });
     console.error("Error en POST /plan-cuentas:", err);
     res.status(500).json({ error: "Error interno del servidor." });
   }

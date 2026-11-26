@@ -42,7 +42,7 @@ router.get("/ventas-mes", async (req, res) => {
         facturas: count(facturas.id),
       })
       .from(facturas)
-      .innerJoin(clientes, eq(facturas.cliente_id, clientes.id))
+      .innerJoin(clientes, and(eq(facturas.cliente_id, clientes.id), eq(clientes.tenant_id, facturas.tenant_id)))
       .where(
         and(
           eq(facturas.tenant_id, req.tenantId),
@@ -65,7 +65,7 @@ router.get("/ventas-mes", async (req, res) => {
         cliente: clientes.nombre,
       })
       .from(facturas)
-      .innerJoin(clientes, eq(facturas.cliente_id, clientes.id))
+      .innerJoin(clientes, and(eq(facturas.cliente_id, clientes.id), eq(clientes.tenant_id, facturas.tenant_id)))
       .where(
         and(
           eq(facturas.tenant_id, req.tenantId),
@@ -214,7 +214,7 @@ router.get("/cartera-vencida", async (req, res) => {
         cliente: clientes.nombre,
       })
       .from(facturas)
-      .innerJoin(clientes, eq(facturas.cliente_id, clientes.id))
+      .innerJoin(clientes, and(eq(facturas.cliente_id, clientes.id), eq(clientes.tenant_id, facturas.tenant_id)))
       .where(
         and(
           eq(facturas.tenant_id, req.tenantId),

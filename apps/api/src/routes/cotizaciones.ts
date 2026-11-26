@@ -39,7 +39,7 @@ router.get("/", async (req, res) => {
       cliente: { id: clientes.id, nombre: clientes.nombre },
     })
     .from(cotizaciones)
-    .innerJoin(clientes, eq(cotizaciones.cliente_id, clientes.id))
+    .innerJoin(clientes, and(eq(cotizaciones.cliente_id, clientes.id), eq(clientes.tenant_id, cotizaciones.tenant_id)))
     .where(eq(cotizaciones.tenant_id, req.tenantId))
     .orderBy(desc(cotizaciones.fecha_emision))
     .limit(limit)
@@ -53,7 +53,7 @@ router.get("/:id", async (req, res) => {
   const [row] = await db
     .select({ cotizacion: cotizaciones, cliente: clientes })
     .from(cotizaciones)
-    .innerJoin(clientes, eq(cotizaciones.cliente_id, clientes.id))
+    .innerJoin(clientes, and(eq(cotizaciones.cliente_id, clientes.id), eq(clientes.tenant_id, cotizaciones.tenant_id)))
     .where(and(eq(cotizaciones.id, req.params.id), eq(cotizaciones.tenant_id, req.tenantId)))
     .limit(1);
 

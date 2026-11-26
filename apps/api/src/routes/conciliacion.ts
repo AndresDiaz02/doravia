@@ -77,7 +77,7 @@ router.get("/", async (req, res) => {
   const lista = await db
     .select({ conciliacion: conciliaciones, cuenta: cuentas_bancarias })
     .from(conciliaciones)
-    .innerJoin(cuentas_bancarias, eq(conciliaciones.cuenta_bancaria_id, cuentas_bancarias.id))
+    .innerJoin(cuentas_bancarias, and(eq(conciliaciones.cuenta_bancaria_id, cuentas_bancarias.id), eq(cuentas_bancarias.tenant_id, conciliaciones.tenant_id)))
     .where(and(...filtros))
     .orderBy(sql`${conciliaciones.fecha_hasta} DESC`);
   res.json(lista);
@@ -113,7 +113,7 @@ router.get("/:id", async (req, res) => {
   const [row] = await db
     .select({ conciliacion: conciliaciones, cuenta: cuentas_bancarias })
     .from(conciliaciones)
-    .innerJoin(cuentas_bancarias, eq(conciliaciones.cuenta_bancaria_id, cuentas_bancarias.id))
+    .innerJoin(cuentas_bancarias, and(eq(conciliaciones.cuenta_bancaria_id, cuentas_bancarias.id), eq(cuentas_bancarias.tenant_id, conciliaciones.tenant_id)))
     .where(and(eq(conciliaciones.id, req.params.id), eq(conciliaciones.tenant_id, req.tenantId)));
   if (!row) return res.status(404).json({ error: "Conciliación no encontrada." });
   res.json(row);

@@ -42,7 +42,7 @@ router.get("/", async (req, res) => {
         cliente: { id: clientes.id, nombre: clientes.nombre },
       })
       .from(notas_credito)
-      .innerJoin(clientes, eq(notas_credito.cliente_id, clientes.id))
+      .innerJoin(clientes, and(eq(notas_credito.cliente_id, clientes.id), eq(clientes.tenant_id, notas_credito.tenant_id)))
       .where(eq(notas_credito.tenant_id, req.tenantId))
       .orderBy(desc(notas_credito.fecha_emision));
 
@@ -59,7 +59,7 @@ router.get("/:id", async (req, res) => {
     const [row] = await db
       .select({ nota: notas_credito, cliente: clientes })
       .from(notas_credito)
-      .innerJoin(clientes, eq(notas_credito.cliente_id, clientes.id))
+      .innerJoin(clientes, and(eq(notas_credito.cliente_id, clientes.id), eq(clientes.tenant_id, notas_credito.tenant_id)))
       .where(and(eq(notas_credito.id, req.params.id), eq(notas_credito.tenant_id, req.tenantId)))
       .limit(1);
 
@@ -348,7 +348,7 @@ router.post("/:id/reenviar-dian", async (req, res) => {
   const [row] = await db
     .select({ nota: notas_credito, factura: facturas })
     .from(notas_credito)
-    .innerJoin(facturas, eq(notas_credito.factura_id, facturas.id))
+    .innerJoin(facturas, and(eq(notas_credito.factura_id, facturas.id), eq(facturas.tenant_id, notas_credito.tenant_id)))
     .where(and(eq(notas_credito.id, req.params.id), eq(notas_credito.tenant_id, req.tenantId)))
     .limit(1);
 

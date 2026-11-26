@@ -43,7 +43,7 @@ router.get("/", async (req, res) => {
         cliente: { id: clientes.id, nombre: clientes.nombre },
       })
       .from(notas_debito)
-      .innerJoin(clientes, eq(notas_debito.cliente_id, clientes.id))
+      .innerJoin(clientes, and(eq(notas_debito.cliente_id, clientes.id), eq(clientes.tenant_id, notas_debito.tenant_id)))
       .where(eq(notas_debito.tenant_id, req.tenantId))
       .orderBy(desc(notas_debito.fecha_emision));
 
@@ -60,7 +60,7 @@ router.get("/:id", async (req, res) => {
     const [row] = await db
       .select({ nota: notas_debito, cliente: clientes })
       .from(notas_debito)
-      .innerJoin(clientes, eq(notas_debito.cliente_id, clientes.id))
+      .innerJoin(clientes, and(eq(notas_debito.cliente_id, clientes.id), eq(clientes.tenant_id, notas_debito.tenant_id)))
       .where(and(eq(notas_debito.id, req.params.id), eq(notas_debito.tenant_id, req.tenantId)))
       .limit(1);
 

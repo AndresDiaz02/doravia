@@ -32,12 +32,12 @@ async function desactivarProductosIncluidosEnERP(tenantId: string, plan: typeof 
 }
 
 /** Activa o renueva un producto sin sustituir los demás productos del tenant. */
-export async function activarSuscripcionProducto(tenantId: string, planSlug: string, executor: Pick<typeof db, "select" | "insert" | "update"> = db, period?: { startsAt: Date; endsAt: Date }) {
+export async function activarSuscripcionProducto(tenantId: string, planSlug: string, executor: Pick<typeof db, "select" | "insert" | "update"> = db, period?: { startsAt: Date; endsAt: Date; managed?:boolean }) {
   const [plan] = await executor.select().from(plans).where(eq(plans.slug, planSlug)).limit(1);
   if (!plan) throw new Error("Plan no encontrado.");
   const product = productFromPlan(plan.product);
   const now = new Date(); const startsAt = period?.startsAt ?? now; const endsAt = period?.endsAt ?? new Date(now); if (!period) endsAt.setFullYear(endsAt.getFullYear() + 1);
-  await executor.insert(product_subscriptions).values({ tenant_id: tenantId, product, plan_id: plan.id, status: "active", starts_at: startsAt, ends_at: endsAt })
+  if(!period?.managed) await executor.insert(product_subscriptions).values({ tenant_id: tenantId, product, plan_id: plan.id, status: "active", starts_at: startsAt, ends_at: endsAt })
     .onConflictDoUpdate({ target: [product_subscriptions.tenant_id, product_subscriptions.product], set: { plan_id: plan.id, status: "active", starts_at: startsAt, ends_at: endsAt, updated_at: now } });
   const productosSustituidos = await desactivarProductosIncluidosEnERP(tenantId, plan, now, executor);
   if (product === "pos" || product === "facturacion") {
@@ -47,7 +47,13 @@ export async function activarSuscripcionProducto(tenantId: string, planSlug: str
     await executor.update(tenants).set({ addons, ...(product === "facturacion" ? { facturacion_electronica: true } : {}) }).where(eq(tenants.id, tenantId));
   }
   if (product === "nomina") {
+    const [existingPool]=await executor.select().from(pool_documentos_nomina_tenant).where(eq(pool_documentos_nomina_tenant.tenant_id,tenantId)).limit(1);
+    if(period?.managed && existingPool && period.startsAt>new Date()) return {plan,product,startsAt,endsAt,productosSustituidos};
     const documentosIncluidos = plan.document_limit ?? 999_999;
+    const rollover=period?.managed&&existingPool&&existingPool.fecha_renovacion<=startsAt.toISOString().slice(0,10)?{
+      documentos_acumulados_previos:Math.min(existingPool.documentos_acumulados_previos+Math.max(0,existingPool.documentos_incluidos-existingPool.documentos_consumidos_ciclo),documentosIncluidos*2),
+      documentos_consumidos_ciclo:0,documentos_adicionales_comprados:0,
+    }:{};
     await executor.insert(pool_documentos_nomina_tenant).values({
       tenant_id: tenantId,
       plan_slug: plan.slug,
@@ -57,6 +63,7 @@ export async function activarSuscripcionProducto(tenantId: string, planSlug: str
     }).onConflictDoUpdate({
       target: pool_documentos_nomina_tenant.tenant_id,
       set: {
+        ...rollover,
         plan_slug: plan.slug,
         documentos_incluidos: documentosIncluidos,
         fecha_renovacion: endsAt.toISOString().slice(0, 10),

@@ -1,3 +1,4 @@
+import {isSubscriptionLimitError} from "../lib/subscription-errors.js";
 import { Router } from "express";
 import { db, bodegas } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
@@ -25,6 +26,7 @@ router.post("/", async (req, res) => {
   try {
     await assertCanAddBodega(req.tenant);
   } catch (err) {
+    if(isSubscriptionLimitError(err))return res.status(403).json({error:"Se alcanzó el límite vigente del producto.",code:"PLAN_LIMIT_EXCEEDED"});
     if (err instanceof PlanLimitError) {
       return res.status(403).json({ error: err.message, code: err.code });
     }

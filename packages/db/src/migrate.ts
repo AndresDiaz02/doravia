@@ -1,4 +1,5 @@
 import postgres from "postgres";
+import {installSubscriptionLifecycle} from "./subscription-lifecycle.ts";
 import { installBoldPaymentIntegrity } from "./bold-payment-integrity.ts";
 import { installTenantIntegrity } from "./tenant-integrity.ts";
 import { is } from "drizzle-orm";
@@ -1109,6 +1110,9 @@ catch (err) {
   console.error(err instanceof Error ? err.message : "Unknown payment migration error");
   await sql.end(); process.exit(1);
 }
+
+try { await installSubscriptionLifecycle(sql); }
+catch(err){console.error("SUB001 additive migration failed; business data preserved.");console.error(err instanceof Error?err.message:"Unknown error");await sql.end();process.exit(1);}
 
 // ── Verificación de drift entre schema Drizzle y BD real ─────────────────────
 // Si falta cualquier tabla o columna definida en el schema → el deploy aborta.

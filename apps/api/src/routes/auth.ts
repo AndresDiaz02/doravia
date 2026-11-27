@@ -1,3 +1,4 @@
+import {subscriptionPolicy} from "../lib/subscription-policy.js";
 import { Router } from "express";
 import { db, users, tenants, plans, pending_registrations, password_reset_tokens, bold_payments, contador_registrations } from "@workspace/db";
 import { eq, and, ilike, gt, isNull, sql } from "drizzle-orm";
@@ -22,6 +23,7 @@ import { hashRegistrationSecret } from "../services/registration-payment.service
 import { resolverMontoBold, type CicloPago } from "../lib/bold-monto.js";
 
 const router = Router();
+router.get("/trial-policy",(_req,res)=>res.json({...subscriptionPolicy(),commercial_monthly_enabled:false,commercial_installments_enabled:false}));
 
 // POST /api/auth/register
 // Plan gratuito ("origen"): crea empresa + usuario inmediatamente.
@@ -63,7 +65,7 @@ router.post("/register", async (req, res) => {
 });
 
 // POST /api/auth/register-trial
-// Crea cuenta de prueba de 15 días sin pago previo (planes de pago únicamente).
+// Crea cuenta con la prueba configurable sin pago previo (planes de pago únicamente).
 router.post("/register-trial", async (req, res) => {
   const { plan_slug, tenant_nombre, nit, usuario_nombre, email, password } = req.body as {
     plan_slug?: string; tenant_nombre?: string; nit?: string;
@@ -93,11 +95,12 @@ router.post("/register-trial", async (req, res) => {
 
     const ahora = new Date();
     const trialFin = new Date(ahora);
-    trialFin.setDate(trialFin.getDate() + 15);
+    trialFin.setTime(ahora.getTime()+subscriptionPolicy().trialDays*86400000);
     const password_hash = await bcrypt.hash(password, 12);
 
     const { tenant, user } = await db.transaction(async (tx) => {
       const [tenant] = await tx.insert(tenants).values({
+        subscription_model_version: 2,
         nombre: tenant_nombre,
         nit,
         plan_id: plan.id,
@@ -115,6 +118,8 @@ router.post("/register-trial", async (req, res) => {
         password_hash,
       }).returning();
 
+      const {initializeTrialInTransaction}=await import("../services/subscription-lifecycle.service.js");
+      await initializeTrialInTransaction(tx,tenant.id,plan,ahora);
       return { tenant, user };
     });
 
@@ -229,6 +234,7 @@ router.post("/register-from-payment", async (req, res) => {
         )).returning({ id: bold_payments.id });
       if (!consumido) throw new Error("El pago ya fue usado, expiró o no coincide con el registro.");
       const [tenant] = await tx.insert(tenants).values({
+        subscription_model_version: 2,
         nombre: tenant_nombre,
         nit,
         plan_id: plan.id,
@@ -438,6 +444,7 @@ router.get("/me", authenticate, async (req, res) => {
   }
 
   res.json({
+    subscriptions:Object.values(req.subscriptionContext??{}).map(e=>({product:e!.product,state:e!.state,ends_at:e!.ends_at,source:e!.source})),
     user: {
       ...user,
       role: req.userRole,

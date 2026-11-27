@@ -17,6 +17,9 @@ export const notification_queue = pgTable("notification_queue", {
   status:      varchar("status", { length: 20 }).notNull().default("pending"), // 'pending' | 'sent' | 'failed'
   scheduled_at: timestamp("scheduled_at", { withTimezone: true }).notNull(),
   sent_at:     timestamp("sent_at", { withTimezone: true }),
+  lease_token: uuid("lease_token"),
+  lease_until: timestamp("lease_until", {withTimezone:true}),
+  provider_id: varchar("provider_id", {length:100}),
   error:       text("error"),
   retry_count: integer("retry_count").notNull().default(0),
   payload:     jsonb("payload"),

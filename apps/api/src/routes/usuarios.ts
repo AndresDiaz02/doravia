@@ -1,3 +1,4 @@
+import {isSubscriptionLimitError} from "../lib/subscription-errors.js";
 import { Router } from "express";
 import { db, users, user_accesos, USER_ROLES } from "@workspace/db";
 import type { UserRole } from "@workspace/db";
@@ -62,6 +63,7 @@ router.post("/", async (req, res) => {
   try {
     await assertCanAddUsuario(req.tenant);
   } catch (err) {
+    if(isSubscriptionLimitError(err))return res.status(403).json({error:"Se alcanzó el límite vigente del producto.",code:"PLAN_LIMIT_EXCEEDED"});
     if (err instanceof PlanLimitError) {
       return res.status(403).json({ error: err.message, code: err.code });
     }
@@ -159,6 +161,7 @@ router.get("/cajeros", async (req, res) => {
 
     res.json(cajeros);
   } catch (err) {
+    if(isSubscriptionLimitError(err))return res.status(403).json({error:"Se alcanzó el límite vigente del producto.",code:"PLAN_LIMIT_EXCEEDED"});
     console.error("Error en GET /usuarios/cajeros:", err);
     res.status(500).json({ error: "Error interno del servidor." });
   }
@@ -214,6 +217,7 @@ router.post("/cajeros", async (req, res) => {
     void audit({ tenantId: req.tenantId, userId: req.userId, accion: "cajero.creado", entidadTipo: "usuario", entidadId: nuevo.id, detalle: { usuario_pos: nuevo.usuario_pos }, ip: req.ip });
     res.status(201).json({ id: nuevo.id, nombre: nuevo.nombre, usuario_pos: nuevo.usuario_pos, activo: nuevo.activo });
   } catch (err) {
+    if(isSubscriptionLimitError(err))return res.status(403).json({error:"Se alcanzó el límite vigente del producto.",code:"PLAN_LIMIT_EXCEEDED"});
     console.error("Error en POST /usuarios/cajeros:", err);
     res.status(500).json({ error: "Error interno del servidor." });
   }
@@ -241,6 +245,7 @@ router.patch("/cajeros/:id/reset-password", async (req, res) => {
     void audit({ tenantId: req.tenantId, userId: req.userId, accion: "cajero.password_reseteada", entidadTipo: "usuario", entidadId: cajero.id, ip: req.ip });
     res.json({ ok: true });
   } catch (err) {
+    if(isSubscriptionLimitError(err))return res.status(403).json({error:"Se alcanzó el límite vigente del producto.",code:"PLAN_LIMIT_EXCEEDED"});
     console.error("Error en PATCH /usuarios/cajeros/:id/reset-password:", err);
     res.status(500).json({ error: "Error interno del servidor." });
   }
@@ -271,6 +276,7 @@ router.patch("/cajeros/:id", async (req, res) => {
     void audit({ tenantId: req.tenantId, userId: req.userId, accion: "cajero.modificado", entidadTipo: "usuario", entidadId: cajero.id, detalle: req.body, ip: req.ip });
     res.json({ id: actualizado.id, nombre: actualizado.nombre, usuario_pos: actualizado.usuario_pos, activo: actualizado.activo });
   } catch (err) {
+    if(isSubscriptionLimitError(err))return res.status(403).json({error:"Se alcanzó el límite vigente del producto.",code:"PLAN_LIMIT_EXCEEDED"});
     console.error("Error en PATCH /usuarios/cajeros/:id:", err);
     res.status(500).json({ error: "Error interno del servidor." });
   }

@@ -3,11 +3,12 @@ import { assertCanUseIA } from "../guards/plan-limits.js";
 import { analizarDocumentoGasto, analizarCompraProveedor, parsearDescripcionFactura, analizarImagenFactura } from "../services/ia.service.js";
 import { PlanLimitError } from "@workspace/shared";
 import { db, uso_ia } from "@workspace/db";
-import { eq, and, count, gte, lt } from "drizzle-orm";
+import { ne, eq, and, count, gte, lt } from "drizzle-orm";
 
 const router = Router();
 
 function manejarErrorIA(err: unknown, res: import("express").Response) {
+  if (err instanceof PlanLimitError)return res.status(403).json({error:err.message,code:err.code});
   if (err instanceof Error) {
     // Rate limit de Anthropic
     if (err.message.includes("429") || err.message.toLowerCase().includes("rate limit")) {
@@ -186,6 +187,7 @@ router.get("/uso-mes", async (req, res) => {
     .where(
       and(
         eq(uso_ia.tenant_id, req.tenantId),
+        ne(uso_ia.status,"released"),ne(uso_ia.tipo,"soporte_chat"),
         gte(uso_ia.created_at, inicioMes),
         lt(uso_ia.created_at, inicioSiguiente),
       )

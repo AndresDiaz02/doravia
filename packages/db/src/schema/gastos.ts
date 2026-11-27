@@ -76,6 +76,7 @@ export const gastos = pgTable("gastos", {
 export const uso_ia = pgTable("uso_ia", {
   id: uuid("id").primaryKey().defaultRandom(),
   tenant_id: uuid("tenant_id").notNull().references(() => tenants.id),
+  status: varchar("status", { length: 20 }).notNull().default("completed"),
   tipo: varchar("tipo", { length: 50 }).notNull().default("analizar_documento"),
   tokens_entrada: integer("tokens_entrada"),
   tokens_salida: integer("tokens_salida"),

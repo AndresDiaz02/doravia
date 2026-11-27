@@ -1,3 +1,4 @@
+import {subscriptionPolicy} from "../lib/subscription-policy.js";
 import { Resend } from "resend";
 import type { Factura, Cliente, Tenant } from "@workspace/db";
 import { db, tenants, users, cotizaciones } from "@workspace/db";
@@ -25,20 +26,22 @@ async function send(opts: {
   subject: string;
   html: string;
   attachments?: { filename: string; content: Buffer; contentType: string }[];
-}): Promise<void> {
+  idempotencyKey?: string;
+}): Promise<{delivered:boolean;providerId?:string}> {
   const client = getResend();
   if (!client) {
     console.warn(`[EMAIL] Resend no configurado — no se envió a ${opts.to}: ${opts.subject}`);
-    return;
+    return {delivered:false};
   }
-  const { error } = await client.emails.send({
+  const { error, data } = await client.emails.send({
     from: FROM,
     to: opts.to,
     subject: opts.subject,
     html: opts.html,
     attachments: opts.attachments,
-  });
+  }, opts.idempotencyKey?{idempotencyKey:opts.idempotencyKey}:undefined);
   if (error) throw new Error(`Resend error: ${error.message}`);
+  return {delivered:Boolean(data?.id),...(data?.id?{providerId:data.id}:{})};
 }
 
 /** Correo genérico para avisos operativos que salen desde la cola. */
@@ -47,7 +50,8 @@ export async function enviarNotificacionSistema(params: {
   titulo: string;
   mensaje: string;
   enlace?: string;
-}): Promise<void> {
+  idempotencyKey?:string;
+}): Promise<{delivered:boolean;providerId?:string}> {
   const link = params.enlace ? `${APP_URL}${params.enlace}` : APP_URL;
   const titulo = escaparHtml(params.titulo);
   const mensaje = escaparHtml(params.mensaje);
@@ -58,7 +62,7 @@ export async function enviarNotificacionSistema(params: {
       <a href="${link}" style="display:inline-block;background:#4F46E5;color:#fff;font-weight:600;font-size:14px;padding:12px 24px;border-radius:8px;text-decoration:none;">Ver en Doravia</a>
     </p>
   `;
-  await send({ to: params.destinatario, subject: params.titulo, html: baseLayout(titulo, cuerpo) });
+  return send({ to: params.destinatario, subject: params.titulo, html: baseLayout(titulo, cuerpo), idempotencyKey:params.idempotencyKey });
 }
 
 function baseLayout(titulo: string, cuerpo: string): string {
@@ -290,10 +294,10 @@ export async function enviarBienvenidaTrial(params: {
     <h2 style="color:#111827;font-size:18px;margin:0 0 8px;">¡Tu prueba gratuita está activa!</h2>
     <p style="color:#6b7280;margin:0 0 16px;font-size:14px;">
       Hola <strong>${params.nombre}</strong>, tu empresa <strong>${params.empresa}</strong> tiene acceso completo al plan
-      <strong>${params.plan}</strong> durante <strong>15 días</strong>.
+      <strong>${params.plan}</strong> durante <strong>${subscriptionPolicy().trialDays} días</strong>.
     </p>
     <p style="color:#6b7280;margin:0 0 24px;font-size:14px;">
-      Explora todas las funciones sin límites. Al terminar el período de prueba puedes activar tu plan con un pago anual.
+      Explora las funcionalidades y límites de tu plan. Consulta Mi plan para solicitar la activación mediante un canal de pago validado.
     </p>
     <p style="margin:0 0 24px;">
       <a href="${APP_URL}" style="display:inline-block;background:#4F46E5;color:#fff;font-weight:600;font-size:14px;padding:12px 28px;border-radius:8px;text-decoration:none;">

@@ -48,6 +48,8 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotifTemplate> = {
   },
 
   // ── Mora ────────────────────────────────────────────────────────────────────
+  subscription_grace: {title:"Vigencia de producto en gracia",body:(p:Record<string,string>)=>`El producto ${p.product??""} está en período de gracia. Revisa su renovación.`,channels:["in_app","email"],link:"/mi-plan"},
+  subscription_suspended: {title:"Operaciones de producto suspendidas",body:(p:Record<string,string>)=>`El producto ${p.product??""} está suspendido. Tus datos se conservan; puedes consultar renovación, soporte y exportaciones autorizadas.`,channels:["in_app","email"],link:"/mi-plan"},
   mora_aviso: {
     title: "Pago no procesado",
     body: () => "No pudimos procesar tu pago. Actualiza tu método de pago para evitar la suspensión.",

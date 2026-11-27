@@ -1,3 +1,4 @@
+import { resolveEntitlements, entitlementForRoute, recoveryRoute, composeEntitledPlan, type Entitlement, type Product } from "../services/subscription-lifecycle.service.js";
 import type { Request, Response, NextFunction } from "express";
 import { validateAccessSession } from "../services/auth.service.js";
 import type { TenantWithPlan } from "../lib/tenant.js";
@@ -12,6 +13,8 @@ declare global {
       userContable: boolean;
       userDian: boolean;
       tenant: TenantWithPlan;
+      subscriptionContext?:Partial<Record<Product,Entitlement>>;
+      recoveryOnly?:boolean;
     }
   }
 }
@@ -54,16 +57,21 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
     });
   }
 
-  if (new Date(req.tenant.plan_ends_at) < new Date()) {
-    return res.status(403).json({
-      error: "Tu suscripción ha vencido. Renueva tu plan para continuar usando Doravia.",
-      code: "SUBSCRIPTION_EXPIRED",
-    });
-  }
+  const path = req.originalUrl.split("?")[0];
+  const recover = recoveryRoute(path,req.method,req.userRole);
+  req.recoveryOnly = recover;
+  if(req.tenant.account_status!=="active"&&req.tenant.account_status!==undefined&&!recover) return res.status(403).json({error:"La empresa requiere revisión administrativa.",code:"TENANT_RESTRICTED"});
+  try { req.subscriptionContext=await resolveEntitlements(req.tenant); } catch(error) { return next(error); }
+  const selected=entitlementForRoute(req.subscriptionContext,path);
+  const legacy=req.tenant.subscription_model_version!==2;
+  const fallback=legacy&&/^\/api\/(pos|nomina)(\/|$)/.test(path)?entitlementForRoute(req.subscriptionContext,"/api/clientes"):undefined; // legacy module mounts still enforce requireProductoActivo / requireNominaActivo
+  if(!recover&&!selected&&!fallback)return res.status(403).json({error:"La suscripción del producto requiere renovación. Tus datos se conservan.",code:"SUBSCRIPTION_EXPIRED"});
+  const effective=selected??fallback;
+  if(effective){req.tenant={...req.tenant,plan:composeEntitledPlan(effective,req.subscriptionContext)};res.setHeader("X-Subscription-State",effective.state);}
 
   // Bloqueo por onboarding incompleto después de 2 días de activación
   // Excluye rutas de onboarding y auth para no crear un loop
-  const esRutaOnboarding = req.originalUrl.startsWith("/api/empresa") ||
+  const esRutaOnboarding = recover || req.originalUrl.startsWith("/api/empresa") ||
     req.originalUrl.startsWith("/api/auth") ||
     req.originalUrl.startsWith("/api/onboarding") ||
     req.originalUrl.startsWith("/api/fundador") ||
@@ -82,7 +90,7 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
   // Rol Contador
   // /api/auth/cambiar-empresa es una acción de sesión, no de datos — siempre permitida
   const esAuthPropia = req.originalUrl.startsWith("/api/auth/");
-  if (req.userRole === "contador" && req.method !== "GET" && !esAuthPropia) {
+  if (req.userRole === "contador" && req.method !== "GET" && !esAuthPropia && !(recover && path.startsWith("/api/soporte"))) {
     if (!req.userContable) {
       return res.status(403).json({
         error: "El rol Contador solo tiene permisos de lectura.",
@@ -144,7 +152,7 @@ export async function authenticate(req: Request, res: Response, next: NextFuncti
     const esClientesGet   = url.startsWith("/api/clientes") && req.method === "GET";
     const esBodegasGet    = url.startsWith("/api/bodegas")  && req.method === "GET";
 
-    if (!esPOS && !esAuth && !esTutorial && !esClientesGet && !esBodegasGet) {
+    if (!esPOS && !esAuth && !esTutorial && !esClientesGet && !esBodegasGet && !recover) {
       return res.status(403).json({
         error: "El rol Cajero solo tiene acceso al módulo POS.",
         code: "FORBIDDEN",

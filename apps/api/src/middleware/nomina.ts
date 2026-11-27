@@ -1,6 +1,8 @@
+import {resolveEntitlements} from "../services/subscription-lifecycle.service.js";
+import {usableSubscription} from "../lib/subscription-policy.js";
 import type { Request, Response, NextFunction } from "express";
-import { db, pool_documentos_nomina_tenant, product_subscriptions } from "@workspace/db";
-import { and, eq, gte } from "drizzle-orm";
+import { db, pool_documentos_nomina_tenant } from "@workspace/db";
+import { eq } from "drizzle-orm";
 
 declare global {
   namespace Express {
@@ -17,26 +19,9 @@ declare global {
  */
 export async function requireNominaActivo(req: Request, res: Response, next: NextFunction) {
   try {
-    const ahora = new Date();
-    const [pool, subscription] = await Promise.all([
-      db.select()
-        .from(pool_documentos_nomina_tenant)
-        .where(eq(pool_documentos_nomina_tenant.tenant_id, req.tenantId))
-        .limit(1)
-        .then((rows) => rows[0]),
-      db.select({ id: product_subscriptions.id })
-        .from(product_subscriptions)
-        .where(and(
-          eq(product_subscriptions.tenant_id, req.tenantId),
-          eq(product_subscriptions.product, "nomina"),
-          eq(product_subscriptions.status, "active"),
-          gte(product_subscriptions.ends_at, ahora),
-        ))
-        .limit(1)
-        .then((rows) => rows[0]),
-    ]);
-
-    if (!pool || !subscription) {
+    const [pool]=(await db.select().from(pool_documentos_nomina_tenant).where(eq(pool_documentos_nomina_tenant.tenant_id,req.tenantId)).limit(1));
+    const subscription=(req.subscriptionContext??await resolveEntitlements(req.tenant)).nomina;
+    if (!pool || !subscription || !usableSubscription(subscription.state)) {
       return res.status(403).json({
         error: "Tu suscripción de nómina electrónica no está activa. Renueva o activa el producto para continuar.",
         code: "NOMINA_NOT_ACTIVE",

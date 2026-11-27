@@ -4,7 +4,7 @@ import {
   pool_documentos_nomina_tenant, tenants, nomina_plemsi_config,
 } from "@workspace/db";
 import type { NominaPeriodo, NominaDetalle, Empleado, Tenant } from "@workspace/db";
-import { eq, and, or, gte, lte, isNull, count } from "drizzle-orm";
+import { eq, and, or, gte, lte, isNull, count, sql } from "drizzle-orm";
 import { calcularNominaEmpleado, type AjusteEmpleado } from "./nomina/calculadora.js";
 import { getParametrosNominaAnio, ParametrosNominaNotFoundError } from "./parametros-nomina.service.js";
 import { getTaxParameter } from "./tax-parameters.service.js";
@@ -21,6 +21,22 @@ export class NominaEstadoError extends Error {
     super(message);
     this.name = "NominaEstadoError";
   }
+}
+
+/** Transactional reservation, committed before any provider request. */
+export async function reservarCupoNomina(tenantId:string,periodoId:string,documents:number) {
+  if(!Number.isSafeInteger(documents)||documents<1)throw new NominaEstadoError("SIN_EMPLEADOS","Cantidad de documentos inválida.");
+  return db.transaction(async tx=>{
+    await tx.select().from(tenants).where(eq(tenants.id,tenantId)).for("update");
+    const [license]=await tx.execute(sql`SELECT sub001_plan_for(${tenantId}::uuid,'nomina') AS plan_id`);
+    if(!license?.plan_id)throw new NominaEstadoError("ESTADO_INVALIDO","La suscripción de nómina requiere renovación o revisión.");
+    const [period]=await tx.select().from(nominas_periodo).where(and(eq(nominas_periodo.id,periodoId),eq(nominas_periodo.tenant_id,tenantId))).for("update");
+    if(!period)throw new NominaEstadoError("PERIODO_NO_ENCONTRADO","Período no encontrado en la empresa vigente.");
+    if(period.estado!=="aprobada"||period.quota_reserved_at)throw new NominaEstadoError("ESTADO_INVALIDO","El período cambió o ya reservó cupo; revisa su resultado antes de reintentar.");
+    const consumed=await tx.update(pool_documentos_nomina_tenant).set({documentos_consumidos_ciclo:sql`documentos_consumidos_ciclo+${documents}`,updated_at:new Date()}).where(and(eq(pool_documentos_nomina_tenant.tenant_id,tenantId),sql`documentos_consumidos_ciclo+${documents}<=documentos_incluidos+documentos_acumulados_previos+documentos_adicionales_comprados`)).returning();
+    if(!consumed.length)throw new NominaEstadoError("POOL_INSUFICIENTE","El cupo disponible ya fue reservado por otra operación.");
+    await tx.update(nominas_periodo).set({quota_reserved_at:new Date(),quota_reserved_count:documents}).where(eq(nominas_periodo.id,periodoId));
+  });
 }
 
 function periodoRangoFechas(periodo: NominaPeriodo): { inicio: string; fin: string } {
@@ -340,6 +356,9 @@ export async function emitirPeriodo(
   const empleadosRows = await db.select().from(empleados).where(and(eq(empleados.tenant_id, tenantId)));
   const empleadosMap = new Map(empleadosRows.filter((e) => empleadosIds.includes(e.id)).map((e) => [e.id, e]));
 
+  // Reserve all attempts atomically before any external request. A crash keeps
+  // the reservation; never silently resend a possibly issued payroll period.
+  await reservarCupoNomina(tenantId,periodo.id,detalles.length);
   const [{ value: yaEmitidos }] = await db.select({ value: count() }).from(documentos_soporte_nomina).where(eq(documentos_soporte_nomina.tenant_id, tenantId));
   let secuencial = Number(yaEmitidos) + 1;
 
@@ -355,12 +374,6 @@ export async function emitirPeriodo(
       console.error(`[NOMINA] Error inesperado emitiendo empleado ${empleado.id}:`, e);
     }
   }
-
-  // El consumo del pool se descuenta por intento (Plemsi cobra por envío, no solo por éxito) —
-  // mismo criterio que facturación electrónica de documentos normales.
-  await db.update(pool_documentos_nomina_tenant)
-    .set({ documentos_consumidos_ciclo: pool.documentos_consumidos_ciclo + detalles.length, updated_at: new Date() })
-    .where(eq(pool_documentos_nomina_tenant.tenant_id, tenantId));
 
   let asientoId: string | null = null;
   try {

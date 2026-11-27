@@ -85,7 +85,7 @@ export async function enqueueNotification(opts: {
   ref_id: string;
   payload?: Record<string, string>;
   now?: Date;
-}): Promise<void> {
+}, executor: Pick<typeof db, "insert"> = db): Promise<void> {
   const template = NOTIFICATION_TEMPLATES[opts.template];
   if (!template) {
     throw new Error(`Template desconocido: "${opts.template}"`);
@@ -97,7 +97,7 @@ export async function enqueueNotification(opts: {
   for (const channel of template.channels) {
     const scheduled_at = calcularScheduledAt(now, channel);
     try {
-      await db
+      const inserted = await executor
         .insert(notification_queue)
         .values({
           tenant_id: opts.tenant_id,
@@ -110,12 +110,12 @@ export async function enqueueNotification(opts: {
           sent_at: channel === "in_app" ? now : null,
           payload: opts.payload ?? {},
         })
-        .onConflictDoNothing();
+        .onConflictDoNothing().returning({id:notification_queue.id});
 
       // in_app: también registrar en tabla de notificaciones del tenant
-      if (channel === "in_app") {
+      if (channel === "in_app" && inserted.length) {
         const body = template.body(opts.payload ?? {});
-        await db.insert(notifications).values({
+        await executor.insert(notifications).values({
           tenant_id: opts.tenant_id,
           type: opts.template,
           title: template.title,

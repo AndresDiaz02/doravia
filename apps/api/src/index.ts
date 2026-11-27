@@ -1,3 +1,4 @@
+import {isSubscriptionLimitError} from "./lib/subscription-errors.js";
 import * as Sentry from "@sentry/node";
 
 // Inicializar Sentry antes de todo lo demás (opcional: si SENTRY_DSN no está, no hace nada)
@@ -264,6 +265,7 @@ if (process.env.SENTRY_DSN) {
 }
 
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  if(isSubscriptionLimitError(err))return res.status(403).json({error:"Se alcanzó el límite vigente del producto. Revisa Mi plan.",code:"PLAN_LIMIT_EXCEEDED"});
   if (err instanceof PlanLimitError || err.name === "PlanLimitError") {
     return res.status(403).json({ error: err.message, code: "PLAN_LIMIT_EXCEEDED" });
   }

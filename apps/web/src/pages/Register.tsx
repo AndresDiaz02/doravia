@@ -69,6 +69,8 @@ declare global {
 }
 
 export function Register() {
+  const [trialDays,setTrialDays]=useState<number|null>(null);
+  useEffect(()=>{void apiFetch<{trialDays:number}>("/api/auth/trial-policy").then(p=>setTrialDays(p.trialDays)).catch(()=>{});},[]);
   const [params] = useSearchParams();
   const planFromUrl = params.get("plan") ?? "";
   const fuenteAdquisicion = params.get("source") === "asistente_web" ? "asistente_web" : "";
@@ -178,7 +180,7 @@ export function Register() {
 
             {esTrial && (
               <div className="rounded-lg border border-violet-200 bg-violet-50 dark:bg-violet-900/20 dark:border-violet-800 px-4 py-3">
-                <p className="text-xs font-bold uppercase tracking-wide text-violet-700 dark:text-violet-300">Prueba gratuita · 15 días</p>
+                <p className="text-xs font-bold uppercase tracking-wide text-violet-700 dark:text-violet-300">Prueba gratuita {trialDays!==null?`· ${trialDays} días`:""}</p>
                 <p className="text-sm font-semibold text-violet-900 dark:text-violet-200 mt-0.5">
                   {PLANES_INFO[planFijo].nombre} — acceso completo sin pago
                 </p>
@@ -288,7 +290,7 @@ export function Register() {
               {loading
                 ? "Procesando..."
                 : esTrial
-                  ? "Comenzar 15 días gratis →"
+                  ? `Comenzar prueba gratuita${trialDays!==null?` de ${trialDays} días`:""} →`
                   : planSeleccionadoEsGratis
                     ? "Crear cuenta gratis"
                     : `Continuar al pago — ${PLANES_INFO[planFijo || form.plan_slug]?.precio ?? ""}`}

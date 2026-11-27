@@ -1,9 +1,12 @@
+import {subscriptionPolicy,subscriptionState} from "../lib/subscription-policy.js";
+import {subscriptionMetrics} from "../services/subscription-metrics.service.js";
+import {adoptLegacySubscriptions,setSubscriptionRestriction} from "../services/subscription-lifecycle.service.js";
 import { Router } from "express";
 import Anthropic from "@anthropic-ai/sdk";
 import {
   db, tenants, users, plans, plan_features, plan_feature_changes,
   tax_parameters, notification_queue, notifications,
-  refresh_tokens, facturas,
+  refresh_tokens, facturas, product_subscriptions,
   user_accesos, gastos_internos, comisiones_contador,
   retencion_seguimiento, leads_doravia, pending_registrations,
   pool_documentos_nomina_tenant, nomina_config_global,
@@ -40,9 +43,10 @@ router.post("/mi-tenant/activar-prueba", async (req, res, next) => {
       .limit(1);
     if (!plan) return res.status(400).json({ error: "Selecciona un plan ERP válido para la prueba." });
 
+    if(req.tenant.subscription_model_version===2)return res.status(409).json({error:"La prueba vigente se gestiona por producto y no puede reiniciarse desde el acceso histórico.",code:"USE_SUBSCRIPTION_LIFECYCLE"});
     const inicio = new Date();
     const fin = new Date(inicio);
-    fin.setDate(fin.getDate() + 15);
+    fin.setTime(inicio.getTime()+subscriptionPolicy().trialDays*86400000);
     const planAnterior = req.tenant.plan.slug;
 
     await db.update(tenants)
@@ -179,6 +183,17 @@ async function getActividadMaps() {
   return { loginMap, factMap, factTotalMap };
 }
 
+// Guarded by authenticate + requireFundador at the parent router; actor is recorded.
+router.post("/empresas/:id/suscripciones/adoptar",async(req,res,next)=>{
+ try {if(req.body.confirm_preserve_recorded_dates!==true)return res.status(400).json({error:"Confirma la revisión histórica y conservación de fechas."});
+ return res.json(await adoptLegacySubscriptions(req.params.id as string,req.userId));}catch(e){next(e);}
+});
+router.post("/empresas/:id/suscripciones/:product/:action",async(req,res,next)=>{
+ const {id,product,action}=req.params;
+ if(!["erp","pos","facturacion","nomina"].includes(product as string)||!["suspend","restore","archive"].includes(action as string))return res.status(400).json({error:"Acción de suscripción inválida."});
+ try{return res.json(await setSubscriptionRestriction(id as string,product as "erp",action as "suspend",new Date(),req.userId));}catch(e){next(e);}
+});
+
 // ── GET /api/fundador/metricas ────────────────────────────────────────────────
 
 router.get("/metricas", async (_req, res, next) => {
@@ -201,27 +216,14 @@ router.get("/metricas", async (_req, res, next) => {
       .where(excluir.length ? notInArray(tenants.id, excluir) : undefined);
 
     const activas = empresaRows.filter((e) => e.activo);
-    const arr = activas.reduce((s, e) => s + (e.precio_anual ?? 0), 0);
-    const mrr = Math.round(arr / 12);
-    const acv = activas.length > 0 ? Math.round(arr / activas.length) : 0;
-
-    const inicioMes = new Date(); inicioMes.setDate(1); inicioMes.setHours(0, 0, 0, 0);
-    const nuevasMes = empresaRows.filter((e) => new Date(e.created_at) >= inicioMes);
-    const mrrNuevo = Math.round(nuevasMes.reduce((s, e) => s + (e.precio_anual ?? 0) / 12, 0));
-
-    const hace60 = new Date(Date.now() - 60 * 86400000);
-    const churned = empresaRows.filter(
-      (e) => !e.activo && new Date(e.plan_ends_at) >= hace60,
-    );
-    const mrrChurned = Math.round(churned.reduce((s, e) => s + (e.precio_anual ?? 0) / 12, 0));
-
-    const mesConf = new Date(); mesConf.setDate(1); mesConf.setHours(0, 0, 0, 0);
-    const confirmados = activas.filter(
-      (e) => e.ultimo_pago_confirmado_at && new Date(e.ultimo_pago_confirmado_at) >= mesConf,
-    );
-    const revenueConfirmado = Math.round(
-      confirmados.reduce((s, e) => s + (e.precio_anual ?? 0) / 12, 0),
-    );
+    const financial = await subscriptionMetrics(new Date(),excluir);
+    const {arr,mrr}=financial;
+    const acv=financial.paying_tenants?Math.round(arr/financial.paying_tenants):0;
+    const inicioMes=new Date();inicioMes.setUTCDate(1);inicioMes.setUTCHours(0,0,0,0);
+    const nuevasMes=empresaRows.filter(e=>e.created_at>=inicioMes);
+    // Historic MRR deltas need event-time contract prices; don't infer them from signup dates.
+    const mrrNuevo=null,mrrChurned=null;
+    const revenueConfirmado=financial.cash_received_month;
 
     const vencenPronto = activas.filter((e) => {
       const d = (new Date(e.plan_ends_at).getTime() - Date.now()) / 86400000;
@@ -253,9 +255,10 @@ router.get("/metricas", async (_req, res, next) => {
       arr, mrr, acv, ltv_estimado: ltv,
       mrr_nuevo: mrrNuevo,
       mrr_churned_aprox: mrrChurned,
-      mrr_neto: mrrNuevo - mrrChurned,
+      mrr_neto: null,
       revenue_confirmado_mes: revenueConfirmado,
-      revenue_pendiente_mes: mrr - revenueConfirmado,
+      revenue_pendiente_mes: null,
+      subscription_metrics:financial,
       cac_promedio: cacPromedio,
       payback_meses: cacPromedio && mrr > 0 && activas.length > 0
         ? Math.round(cacPromedio / (mrr / activas.length))
@@ -280,7 +283,7 @@ router.get("/empresas", async (_req, res, next) => {
     const rows = await db
       .select({
         id: tenants.id, nombre: tenants.nombre, nit: tenants.nit,
-        activo: tenants.activo, correo: tenants.correo, telefono: tenants.telefono,
+        activo: tenants.activo, subscription_model_version:tenants.subscription_model_version, correo: tenants.correo, telefono: tenants.telefono,
         ciudad: tenants.ciudad, created_at: tenants.created_at,
         plan_starts_at: tenants.plan_starts_at, plan_ends_at: tenants.plan_ends_at,
         onboarding_completado: tenants.onboarding_completado,
@@ -296,6 +299,7 @@ router.get("/empresas", async (_req, res, next) => {
 
     const { loginMap, factMap, factTotalMap } = await getActividadMaps();
 
+    const contracts=await db.select().from(product_subscriptions).where(rows.length?inArray(product_subscriptions.tenant_id,rows.map(r=>r.id)):sql`false`);
     const resultado = rows.map((e) => {
       const ul = loginMap.get(e.id);
       const diasSinLogin = ul ? Math.floor((Date.now() - new Date(ul).getTime()) / 86400000) : null;
@@ -304,6 +308,7 @@ router.get("/empresas", async (_req, res, next) => {
       const { score, nivel } = calcularRiesgo({ diasSinLogin, facturasUlt30, diasPlanVence, onboardingCompletado: e.onboarding_completado });
       return {
         ...e,
+        subscriptions:contracts.filter(s=>s.tenant_id===e.id).map(s=>({product:s.product,state:subscriptionState(s),ends_at:s.ends_at})),
         ultimo_login: ul ?? null, dias_sin_login: diasSinLogin,
         facturas_ult30: facturasUlt30, facturas_total: factTotalMap.get(e.id) ?? 0,
         dias_plan_vence: diasPlanVence, riesgo_score: score, riesgo_nivel: nivel,
@@ -955,6 +960,8 @@ router.post("/nomina/activar", async (req, res, next) => {
       .where(and(eq(plans.slug, plan_slug), eq(plans.product, "nomina"))).limit(1);
     if (!plan) return res.status(400).json({ error: "plan_slug no corresponde a un plan de nómina válido." });
 
+    const [owner]=await db.select().from(tenants).where(eq(tenants.id,tenant_id));
+    if(owner?.subscription_model_version===2)return res.status(409).json({error:"El cupo y la vigencia requieren un pago aplicado o una decisión comercial auditada.",code:"USE_PAY002"});
     const documentosIncluidos = plan.document_limit ?? 999_999; // null = ilimitado (Plus/Pro)
 
     const [pool] = await db

@@ -1,3 +1,4 @@
+import {isSubscriptionLimitError} from "../lib/subscription-errors.js";
 import { Router, type Request, type Response } from "express";
 import { db, facturas, items_factura, clientes, retenciones_factura, resoluciones_dian } from "@workspace/db";
 import { eq, and, desc, gte, lte, ilike, or, SQL, sql } from "drizzle-orm";
@@ -144,6 +145,7 @@ router.post("/:id/reenviar", async (req, res) => {
       return res.status(422).json({ error: `Plemsi rechazó la factura: ${respDian.error ?? "sin detalle"}` });
     }
   } catch (err) {
+    if(isSubscriptionLimitError(err))return res.status(403).json({error:"Se alcanzó el límite vigente del producto.",code:"PLAN_LIMIT_EXCEEDED"});
     if (err instanceof Error) {
       return res.status(502).json({ error: err.message });
     }
@@ -243,6 +245,7 @@ router.post("/:id/reenviar-dian", async (req, res) => {
     const act = actualizada as Record<string, unknown>;
     return res.json({ ok: act.estado_dian === "emitida", cufe: act.cufe, error: act.error_dian });
   } catch (err) {
+    if(isSubscriptionLimitError(err))return res.status(403).json({error:"Se alcanzó el límite vigente del producto.",code:"PLAN_LIMIT_EXCEEDED"});
     return res.status(500).json({ error: err instanceof Error ? err.message : "Error inesperado." });
   }
 });
@@ -283,6 +286,7 @@ router.post("/:id/enviar-email", async (req, res) => {
     await enviarFacturaAceptada(factura, cliente, req.tenant, pdfBuffer);
     return res.json({ ok: true });
   } catch (err) {
+    if(isSubscriptionLimitError(err))return res.status(403).json({error:"Se alcanzó el límite vigente del producto.",code:"PLAN_LIMIT_EXCEEDED"});
     console.error("Error enviando factura por email:", err);
     return res.status(500).json({
       error: err instanceof Error ? err.message : "Error al enviar el correo.",
@@ -397,6 +401,7 @@ router.post("/", async (req, res) => {
     void audit({ tenantId: req.tenantId, userId: req.userId, accion: "factura.creada", entidadTipo: "factura", entidadId: factura.id, detalle: { numero: factura.numero, total: factura.total, estado: factura.estado }, ip: req.ip });
     res.status(201).json(respuesta);
   } catch (err) {
+    if(isSubscriptionLimitError(err))return res.status(403).json({error:"Se alcanzó el límite vigente del producto.",code:"PLAN_LIMIT_EXCEEDED"});
     if (err instanceof PlanLimitError) {
       return res.status(403).json({ error: err.message, code: err.code });
     }
@@ -415,6 +420,7 @@ router.post("/sync-cude-plemsi", async (req, res) => {
   try {
     plemsiCreds = await getPlemsiCredentials(req.tenantId);
   } catch (err) {
+    if(isSubscriptionLimitError(err))return res.status(403).json({error:"Se alcanzó el límite vigente del producto.",code:"PLAN_LIMIT_EXCEEDED"});
     if (err instanceof PlemsiNotConfiguredError) {
       return res.status(400).json({ error: err.message, code: err.code });
     }

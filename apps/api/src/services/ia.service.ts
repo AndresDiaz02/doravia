@@ -1,7 +1,13 @@
+import {eq} from "drizzle-orm";
+import {PlanLimitError} from "@workspace/shared";
 import Anthropic from "@anthropic-ai/sdk";
 import { db, uso_ia } from "@workspace/db";
 import type { CategoriaGasto } from "@workspace/db";
 
+async function reserveIA(tenantId:string){
+ try {const [row]=await db.insert(uso_ia).values({tenant_id:tenantId,tipo:"analizar_documento",status:"reserved"}).returning();return row.id;}
+ catch(err){if((err as {cause?:{constraint_name?:string}}).cause?.constraint_name==="sub001_limit_exceeded")throw new PlanLimitError("El cupo de IA está reservado o agotado.");throw err;}
+}
 const client = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
   timeout: 30_000,
@@ -87,6 +93,7 @@ export async function analizarCompraProveedor(
   imagenBase64: string,
   mediaType: "image/jpeg" | "image/png" | "image/webp" | "image/gif",
 ): Promise<ResultadoAnalisisCompra> {
+  const reservationId=await reserveIA(tenantId);
   const message = await client.messages.create({
     model: "claude-haiku-4-5-20251001",
     max_tokens: 1024,
@@ -105,12 +112,7 @@ export async function analizarCompraProveedor(
     ],
   });
 
-  await db.insert(uso_ia).values({
-    tenant_id: tenantId,
-    tipo: "analizar_documento",
-    tokens_entrada: message.usage.input_tokens,
-    tokens_salida: message.usage.output_tokens,
-  });
+  await db.update(uso_ia).set({status:"completed",tokens_entrada:message.usage.input_tokens,tokens_salida:message.usage.output_tokens}).where(eq(uso_ia.id,reservationId));
 
   const textContent = message.content.find((c) => c.type === "text");
   if (!textContent || textContent.type !== "text") throw new Error("El modelo no devolvió respuesta.");
@@ -159,6 +161,7 @@ export async function parsearDescripcionFactura(
   tenantId: string,
   texto: string,
 ): Promise<ResultadoParseoDescripcion> {
+  const reservationId=await reserveIA(tenantId);
   const message = await client.messages.create({
     model: "claude-haiku-4-5-20251001",
     max_tokens: 512,
@@ -168,12 +171,7 @@ export async function parsearDescripcionFactura(
     ],
   });
 
-  await db.insert(uso_ia).values({
-    tenant_id: tenantId,
-    tipo: "analizar_documento",
-    tokens_entrada: message.usage.input_tokens,
-    tokens_salida: message.usage.output_tokens,
-  });
+  await db.update(uso_ia).set({status:"completed",tokens_entrada:message.usage.input_tokens,tokens_salida:message.usage.output_tokens}).where(eq(uso_ia.id,reservationId));
 
   const textContent = message.content.find((c) => c.type === "text");
   if (!textContent || textContent.type !== "text") {
@@ -267,14 +265,10 @@ export async function analizarImagenFactura(
     : undefined;
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const reservationId=await reserveIA(tenantId);
   const message = await (client.messages.create as any)(createParams, createOptions);
 
-  await db.insert(uso_ia).values({
-    tenant_id: tenantId,
-    tipo: "analizar_documento",
-    tokens_entrada: message.usage.input_tokens,
-    tokens_salida: message.usage.output_tokens,
-  });
+  await db.update(uso_ia).set({status:"completed",tokens_entrada:message.usage.input_tokens,tokens_salida:message.usage.output_tokens}).where(eq(uso_ia.id,reservationId));
 
   const textContent = (message.content as Anthropic.ContentBlock[]).find((c) => c.type === "text");
   if (!textContent || textContent.type !== "text") throw new Error("El modelo no devolvió respuesta.");
@@ -291,6 +285,7 @@ export async function analizarDocumentoGasto(
   imagenBase64: string,
   mediaType: "image/jpeg" | "image/png" | "image/webp" | "image/gif",
 ): Promise<ResultadoAnalisisDocumento> {
+  const reservationId=await reserveIA(tenantId);
   const message = await client.messages.create({
     model: "claude-haiku-4-5-20251001",
     max_tokens: 512,
@@ -319,12 +314,7 @@ export async function analizarDocumentoGasto(
   // Registrar uso
   const inputTokens = message.usage.input_tokens;
   const outputTokens = message.usage.output_tokens;
-  await db.insert(uso_ia).values({
-    tenant_id: tenantId,
-    tipo: "analizar_documento",
-    tokens_entrada: inputTokens,
-    tokens_salida: outputTokens,
-  });
+  await db.update(uso_ia).set({status:"completed",tokens_entrada:inputTokens,tokens_salida:outputTokens}).where(eq(uso_ia.id,reservationId));
 
   const textContent = message.content.find((c) => c.type === "text");
   if (!textContent || textContent.type !== "text") {

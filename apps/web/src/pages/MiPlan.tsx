@@ -16,6 +16,9 @@ interface MiPlanData {
     max_facturas_ano: number | null;
   };
   suscripcion: {
+    state:string;
+    billing_cycle:string;
+    grace_ends_at?:string;
     starts_at: string | null;
     ends_at: string;
     dias_restantes: number;
@@ -33,6 +36,8 @@ interface MiPlanData {
     ends_at: string;
     plan_slug: string;
     plan_nombre: string;
+    billing_cycle?:string;
+    grace_ends_at?:string;
   }>;
 }
 
@@ -89,20 +94,9 @@ export default function MiPlan() {
     ? Math.min(100, (uso.facturas_usadas_ano / uso.max_facturas_ano) * 100)
     : null;
   const esProductoERP = plan.product === "erp";
-  const productosCuenta = [
-    {
-      product: plan.product,
-      status: suscripcion.activo && suscripcion.dias_restantes > 0 ? "active" : "inactive",
-      plan_nombre: plan.nombre,
-      detalle: "Producto principal",
-    },
-    ...(esProductoERP && plan.features.facturacion_ilimitada === true
-      ? [{ product: "facturacion", status: "active", plan_nombre: "Incluido en tu ERP", detalle: "Sin plan adicional" }]
-      : []),
-    ...productos
-      .filter((producto) => producto.product !== plan.product && producto.status === "active")
-      .map((producto) => ({ ...producto, detalle: "Producto adicional" })),
-  ];
+  const productosCuenta=productos.map(p=>({...p,detalle:"Vence: "+fmtDate(p.ends_at)}));
+  const labels:Record<string,string>={trial:"Prueba gratuita",active:"Activo",grace:"Período de gracia",suspended:"Suspendido",archived:"Archivado"};
+
 
   return (
     <div className="flex-1 space-y-6 p-4 sm:p-6 max-w-3xl">
@@ -112,6 +106,10 @@ export default function MiPlan() {
         <p className="text-sm text-gray-500">Estado de tu suscripción y uso actual</p>
       </div>
 
+      <Card className="p-4 text-sm">La cobertura se evalúa por producto. Los datos se conservan durante la suspensión.
+        <Link to="/soporte" className="ml-2 underline">Solicitar renovación o soporte</Link>
+        <p>Las modalidades de pago pendientes de validación no están habilitadas para contratación.</p>
+      </Card>
       {/* Estado del plan */}
       <Card className="p-5 space-y-4">
         <div className="flex items-start justify-between gap-4">
@@ -129,9 +127,7 @@ export default function MiPlan() {
                 : "bg-green-100 text-green-700"
               : "bg-red-100 text-red-700"
           }`}>
-            {suscripcion.activo && suscripcion.dias_restantes > 0
-              ? suscripcion.en_trial ? "En prueba gratuita" : "Activo"
-              : "Vencido"}
+            {labels[suscripcion.state]??"Requiere revisión"}
           </span>
         </div>
 
@@ -193,15 +189,16 @@ export default function MiPlan() {
         </div>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {productosCuenta.map((producto) => {
-            const activo = producto.status === "active";
+            const activo = ["active","trial","grace"].includes(producto.status);
             return (
-              <div key={`${producto.product}-${"plan_slug" in producto ? producto.plan_slug : producto.plan_nombre}`} className="flex items-center justify-between rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 dark:border-gray-700 dark:bg-gray-800">
+              <div key={`${producto.product}-${producto.plan_slug}`} className="flex items-center justify-between rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5 dark:border-gray-700 dark:bg-gray-800">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium text-gray-900 dark:text-gray-100">{PRODUCT_LABELS[producto.product] ?? producto.product}</p>
-                  <p className="truncate text-xs text-gray-500 dark:text-gray-400">{producto.plan_nombre}</p>
+                  <p className="truncate text-xs text-gray-500 dark:text-gray-400">{producto.plan_nombre} · {producto.billing_cycle==="anual"?"Anual":producto.billing_cycle==="mensual"?"Mensual":"Ciclo histórico pendiente de clasificar"}</p>
+                  <p className="text-xs">Vence: {fmtDate(producto.ends_at)}{producto.status==="grace"&&producto.grace_ends_at?` · Gracia hasta: ${fmtDate(producto.grace_ends_at)}`:""}</p>
                 </div>
                 <span className={`ml-3 flex-shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${activo ? "bg-green-100 text-green-700 dark:bg-green-950/50 dark:text-green-300" : "bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-300"}`}>
-                  {activo ? "Activo" : "Inactivo"}
+                  {labels[producto.status]??producto.status}
                 </span>
               </div>
             );

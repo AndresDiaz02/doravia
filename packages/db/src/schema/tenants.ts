@@ -8,6 +8,8 @@ export const tenants = pgTable("tenants", {
   plan_id: uuid("plan_id").notNull().references(() => plans.id),
   plan_starts_at: timestamp("plan_starts_at", { withTimezone: true }).notNull(),
   plan_ends_at: timestamp("plan_ends_at", { withTimezone: true }).notNull(),
+  subscription_model_version: integer("subscription_model_version").notNull().default(1),
+  account_status: varchar("account_status", { length: 20 }).notNull().default("active"),
   activo: boolean("activo").notNull().default(true),
   // ── Datos fiscales y de contacto ──────────────────────────────────────────
   direccion: varchar("direccion", { length: 300 }),

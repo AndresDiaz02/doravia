@@ -1,58 +1,29 @@
 import cron from "node-cron";
-import { db, pool_documentos_nomina_tenant, product_subscriptions } from "@workspace/db";
-import { and, eq, gte, lte } from "drizzle-orm";
-
-/**
- * Renovación de ciclo de pools de nómina (Fase 10, regla de negocio #3):
- * los documentos no usados se acumulan hasta un máximo de 2x el plan (limite_acumulacion),
- * el consumo del ciclo se reinicia, y la fecha de renovación avanza un año — los planes de
- * nómina se venden como cupo anual ("Docs/año" en el documento de la fase).
- *
- * La renovación es obligatoria aunque queden documentos acumulados sin usar (regla #4):
- * este job corre siempre para todo pool vencido, sin excepción ni confirmación manual.
- */
-export async function procesarRenovacionesNomina(): Promise<{ procesados: number }> {
-  const hoy = new Date().toISOString().slice(0, 10);
-
-  const vencidos = await db
-    .select({ pool: pool_documentos_nomina_tenant })
-    .from(pool_documentos_nomina_tenant)
-    .innerJoin(product_subscriptions, and(
-      eq(product_subscriptions.tenant_id, pool_documentos_nomina_tenant.tenant_id),
-      eq(product_subscriptions.product, "nomina"),
-    ))
-    .where(and(
-      lte(pool_documentos_nomina_tenant.fecha_renovacion, hoy),
-      eq(product_subscriptions.status, "active"),
-      gte(product_subscriptions.ends_at, new Date()),
-    ));
-
-  for (const { pool } of vencidos) {
-    const noUsados = Math.max(0, pool.documentos_incluidos - pool.documentos_consumidos_ciclo);
-    const acumuladosNuevos = Math.min(pool.documentos_acumulados_previos + noUsados, pool.limite_acumulacion);
-
-    const proximaRenovacion = new Date(pool.fecha_renovacion);
-    proximaRenovacion.setFullYear(proximaRenovacion.getFullYear() + 1);
-
-    await db.update(pool_documentos_nomina_tenant)
-      .set({
-        documentos_acumulados_previos: acumuladosNuevos,
-        documentos_consumidos_ciclo: 0,
-        documentos_adicionales_comprados: 0,
-        fecha_renovacion: proximaRenovacion.toISOString().slice(0, 10),
-        updated_at: new Date(),
-      })
-      .where(eq(pool_documentos_nomina_tenant.tenant_id, pool.tenant_id));
-
-    console.log(`[nomina-renovacion] Tenant ${pool.tenant_id}: acumulados ${pool.documentos_acumulados_previos} → ${acumuladosNuevos}, próxima renovación ${proximaRenovacion.toISOString().slice(0, 10)}`);
-  }
-
-  return { procesados: vencidos.length };
+import { db, tenants, pool_documentos_nomina_tenant, bold_payments, plans } from "@workspace/db";
+import { and, eq, lte, sql, asc } from "drizzle-orm";
+/** A due date alone cannot create a new funded annual allowance. Each boundary
+ * is advanced under the company lock, using an already-applied PAY002 receipt. */
+export async function procesarRenovacionesNomina(now = new Date()): Promise<{
+    procesados: number;
+}> {
+    const due = await db.select().from(pool_documentos_nomina_tenant).where(and(lte(pool_documentos_nomina_tenant.fecha_renovacion, now.toISOString().slice(0, 10)), sql `EXISTS(SELECT 1 FROM bold_payments b WHERE b.tenant_id=${pool_documentos_nomina_tenant.tenant_id} AND b.application_state='APPLIED' AND b.estado='APPROVED' AND b.ciclo_pago='anual' AND b.applied_result->>'product'='nomina' AND (b.applied_result->>'starts_at')::timestamptz>=${pool_documentos_nomina_tenant.fecha_renovacion}::date AND (b.applied_result->>'starts_at')::timestamptz<=${now.toISOString()} AND (b.applied_result->>'ends_at')::timestamptz>${pool_documentos_nomina_tenant.fecha_renovacion}::date)`)).limit(100);
+    let processed = 0;
+    for (const item of due)
+        await db.transaction(async (tx) => {
+            await tx.select().from(tenants).where(eq(tenants.id, item.tenant_id)).for("update");
+            const [pool] = await tx.select().from(pool_documentos_nomina_tenant).where(eq(pool_documentos_nomina_tenant.tenant_id, item.tenant_id)).for("update");
+            if (!pool || pool.fecha_renovacion > now.toISOString().slice(0, 10))
+                return;
+            const [funded] = await tx.select({ payment: bold_payments, plan: plans }).from(bold_payments).innerJoin(plans, eq(plans.slug, bold_payments.plan_id)).where(and(eq(bold_payments.tenant_id, item.tenant_id), eq(bold_payments.application_state, "APPLIED"), eq(bold_payments.estado, "APPROVED"), eq(plans.product, "nomina"), eq(bold_payments.ciclo_pago, "anual"), sql `(${bold_payments.applied_result}->>'starts_at')::timestamptz>=${pool.fecha_renovacion}::date`, sql `(${bold_payments.applied_result}->>'starts_at')::timestamptz<=${now.toISOString()}`, sql `(${bold_payments.applied_result}->>'ends_at')::timestamptz>${pool.fecha_renovacion}::date`)).orderBy(asc(bold_payments.applied_at)).limit(1);
+            if (!funded)
+                return;
+            const end = String(funded.payment.applied_result!.ends_at).slice(0, 10);
+            if (end <= pool.fecha_renovacion)
+                return;
+            const docs = funded.plan.document_limit ?? 999999;
+            await tx.update(pool_documentos_nomina_tenant).set({ plan_slug: funded.plan.slug, documentos_incluidos: docs, limite_acumulacion: docs * 2, documentos_acumulados_previos: Math.min(pool.documentos_acumulados_previos + Math.max(0, pool.documentos_incluidos - pool.documentos_consumidos_ciclo), docs * 2), documentos_consumidos_ciclo: 0, documentos_adicionales_comprados: 0, fecha_renovacion: end, updated_at: now }).where(eq(pool_documentos_nomina_tenant.tenant_id, pool.tenant_id));
+            processed++;
+        });
+    return { procesados: processed };
 }
-
-export function iniciarCronRenovacionNomina() {
-  cron.schedule("0 5 * * *", () => {
-    void procesarRenovacionesNomina().catch((err) => console.error("[nomina-renovacion] Error:", err));
-  });
-  console.log("[nomina-renovacion] Cron job programado — diariamente 05:00");
-}
+export function iniciarCronRenovacionNomina() { cron.schedule("0 5 * * *", () => { void procesarRenovacionesNomina().catch(() => console.error("[SUB001] Payroll allowance retained for review.")); }); }

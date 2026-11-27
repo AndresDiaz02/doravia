@@ -1,3 +1,4 @@
+import {SubscriptionStatus} from "./SubscriptionStatus";
 import { type ElementType, useState, type FormEvent, useRef, useEffect, useCallback } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -604,7 +605,7 @@ export function AppLayout() {
         </div>
 
         <main className="flex flex-1 flex-col overflow-auto">
-          <Outlet />
+          <SubscriptionStatus tenantId={tenant?.id}><Outlet /></SubscriptionStatus>
         </main>
       </div>
 

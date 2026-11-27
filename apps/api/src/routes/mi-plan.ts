@@ -1,3 +1,5 @@
+import {resolveEntitlements} from "../services/subscription-lifecycle.service.js";
+import {usableSubscription,subscriptionPolicy} from "../lib/subscription-policy.js";
 import { Router } from "express";
 import { db, facturas, plans, product_subscriptions } from "@workspace/db";
 import { eq, and, gte, sql } from "drizzle-orm";
@@ -11,17 +13,13 @@ router.get("/", async (req, res) => {
     const tenant = req.tenant;
     const plan = tenant.plan;
     const hoy = new Date();
-    const vencimiento = new Date(tenant.plan_ends_at);
+    const vencimiento = new Date((req.subscriptionContext?.[tenant.plan.product==="origen"?"facturacion":tenant.plan.product as "erp"]?.ends_at)??tenant.plan_ends_at);
 
     const diasRestantes = Math.max(0, Math.ceil((vencimiento.getTime() - hoy.getTime()) / (1000 * 60 * 60 * 24)));
 
-    // Determinar si está en trial (plan ERP con ends_at ≤ 15 días desde starts_at)
-    const inicio = tenant.plan_starts_at ? new Date(tenant.plan_starts_at) : null;
-    const duracionDias = inicio
-      ? Math.ceil((vencimiento.getTime() - inicio.getTime()) / (1000 * 60 * 60 * 24))
-      : null;
-    const enTrial = plan.product === "erp" && duracionDias !== null && duracionDias <= 15;
-
+    const context=req.subscriptionContext??await resolveEntitlements(tenant,hoy);
+    const primary=context[plan.product==="origen"?"facturacion":plan.product as "erp"];
+    const enTrial=primary?.state==="trial";
     // Uso de facturas (año calendario actual)
     let facturasUsadasAno = 0;
     if (plan.max_facturas_ano !== null) {
@@ -38,13 +36,10 @@ router.get("/", async (req, res) => {
       facturasUsadasAno = Number(row?.total ?? 0);
     }
 
-    const productos = await db
-      .select({ product: product_subscriptions.product, status: product_subscriptions.status, ends_at: product_subscriptions.ends_at, plan_slug: plans.slug, plan_nombre: plans.nombre })
-      .from(product_subscriptions)
-      .innerJoin(plans, eq(product_subscriptions.plan_id, plans.id))
-      .where(eq(product_subscriptions.tenant_id, req.tenantId));
-
+    const productos=Object.values(context).filter(e=>!!e).map(e=>({product:e.product,status:e.state,ends_at:e.ends_at,plan_slug:e.plan.slug,plan_nombre:e.plan.nombre,source:e.source,billing_cycle:e.billing_cycle,grace_ends_at:e.grace_ends_at,limits:{users:e.plan.max_usuarios,warehouses:e.plan.max_bodegas,invoices_month:e.plan.max_facturas_mes,invoices_year:e.plan.max_facturas_ano,ia_month:e.plan.max_ia_docs_mes,employees:e.plan.max_empleados},operations_allowed:usableSubscription(e.state)}));
     return res.json({
+      lifecycle_model:tenant.subscription_model_version,policy:subscriptionPolicy(),
+      commercial_channels:{monthly:false,installments:false,production_checkout:false},
       plan: {
         slug: plan.slug,
         nombre: plan.nombre,
@@ -58,10 +53,15 @@ router.get("/", async (req, res) => {
         max_facturas_ano: plan.max_facturas_ano,
       },
       suscripcion: {
-        starts_at: tenant.plan_starts_at,
+        starts_at: primary?.starts_at??tenant.plan_starts_at,
         ends_at: tenant.plan_ends_at,
         dias_restantes: diasRestantes,
         en_trial: enTrial,
+        state:primary?.state??"suspended",
+        billing_cycle:primary?.billing_cycle??"legacy_unknown",
+        grace_ends_at:primary?.grace_ends_at,
+        account_status:tenant.account_status,
+        recovery_actions:["renewal_support","support",...(["admin","contador"].includes(req.userRole)?["authorized_exports"]:[])],
         activo: tenant.activo,
         ultimo_pago_confirmado_at: tenant.ultimo_pago_confirmado_at ?? null,
       },
@@ -69,7 +69,7 @@ router.get("/", async (req, res) => {
         facturas_usadas_ano: facturasUsadasAno,
         max_facturas_ano: plan.max_facturas_ano,
         facturas_mes_actual: tenant.facturas_mes_actual ?? 0,
-        limite_mes: null, // sin límite por ahora, extensible
+        limite_mes: plan.max_facturas_mes,
         porcentaje_uso: null,
       },
       productos,

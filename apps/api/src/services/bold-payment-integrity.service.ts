@@ -1,3 +1,4 @@
+import {renewSubscriptionInTransaction,SubscriptionRestrictionError} from "./subscription-lifecycle.service.js";
 import { randomUUID } from "node:crypto";
 import { db, bold_payments, bold_payment_events, plans, tenants, user_accesos, users, comisiones_contador, product_subscriptions } from "@workspace/db";
 import type { BoldPayment, NewBoldPayment } from "@workspace/db";
@@ -14,31 +15,37 @@ const LEASE_MS = 180_000;
 class PaymentBlocked extends Error { constructor(readonly code: string) { super(code); } }
 
 export function purchaseSnapshot(plan: Plan, cycle = "anual") {
-  if (cycle !== "anual") throw new PaymentBlocked("SUB001_CYCLE_UNRESOLVED");
-  const amount = resolverMontoBold(plan, "anual");
+  if (!["anual","mensual"].includes(cycle)) throw new PaymentBlocked("SUB001_CYCLE_UNRESOLVED");
+  if(cycle==="mensual"&&(!plan.precio_mensual_cop||plan.product==="nomina"))throw new PaymentBlocked("MONTHLY_TERMS_UNAPPROVED");
+  const amount = resolverMontoBold(plan, cycle as "anual"|"mensual");
   if (!Number.isSafeInteger(amount) || amount <= 0) throw new PaymentBlocked("INVALID_PURCHASE_AMOUNT");
   return { version: 1, plan_uuid: plan.id, plan_slug: plan.slug, product: plan.product, cycle,
-    amount: String(amount), currency: "COP", annual_price: plan.precio_anual_cop, document_limit: plan.document_limit, features: plan.features };
+    amount: String(amount), currency: "COP", annual_price: plan.precio_anual_cop, document_limit: plan.document_limit, features: plan.features, ...(cycle==="mensual"?{monthly_price:plan.precio_mensual_cop}: {}) };
 }
 function purchaseError(p: BoldPayment, plan: Plan | undefined): string | null {
   const snapshot = p.purchase_snapshot;
   if (!snapshot || snapshot.version !== 1) return "LEGACY_PURCHASE_UNVERIFIED";
   if (!plan || snapshot.plan_uuid !== plan.id || snapshot.plan_slug !== p.plan_id || snapshot.product !== plan.product) return "PRODUCT_MISMATCH";
-  if (p.ciclo_pago !== "anual" || snapshot.cycle !== "anual") return "SUB001_CYCLE_UNRESOLVED";
-  if (moneyMinor(snapshot.amount) !== moneyMinor(p.monto) || moneyMinor(p.monto) !== moneyMinor(plan.precio_anual_cop) || snapshot.annual_price !== plan.precio_anual_cop || p.moneda !== "COP" || snapshot.currency !== p.moneda) return "PURCHASE_MISMATCH";
+  if (!["anual","mensual"].includes(p.ciclo_pago) || snapshot.cycle !== p.ciclo_pago) return "SUB001_CYCLE_UNRESOLVED";
+  if (moneyMinor(snapshot.amount) !== moneyMinor(p.monto) || moneyMinor(p.monto) !== moneyMinor(p.ciclo_pago==="mensual"?plan.precio_mensual_cop:plan.precio_anual_cop) || snapshot.annual_price !== plan.precio_anual_cop || p.moneda !== "COP" || snapshot.currency !== p.moneda) return "PURCHASE_MISMATCH";
+  if(p.ciclo_pago==="mensual"&&(!plan.precio_mensual_cop||snapshot.monthly_price!==plan.precio_mensual_cop||plan.product==="nomina"))return "MONTHLY_TERMS_UNAPPROVED";
   const features = (value: unknown) => JSON.stringify(Object.entries((value ?? {}) as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)));
   if (snapshot.document_limit !== plan.document_limit || features(snapshot.features) !== features(plan.features)) return "PURCHASE_TERMS_CHANGED";
   if (!["erp", "pos", "origen", "nomina"].includes(plan.product)) return "PRODUCT_UNSUPPORTED";
   return null;
 }
-export async function createBoldPurchase(plan: Plan, details: Pick<NewBoldPayment, "tenant_id" | "registro_email" | "registro_secret_hash" | "registro_secret_expires_at" | "descripcion" | "callback_url">) {
-  const snapshot = purchaseSnapshot(plan);
+export async function createBoldPurchase(plan: Plan, details: Pick<NewBoldPayment, "tenant_id" | "registro_email" | "registro_secret_hash" | "registro_secret_expires_at" | "descripcion" | "callback_url">, cycle="anual") {
+  const snapshot = purchaseSnapshot(plan,cycle);
+  if(cycle!=="anual") {
+    const [tenant]=details.tenant_id?await db.select().from(tenants).where(eq(tenants.id,details.tenant_id)):[];
+    if(tenant?.subscription_model_version!==2)throw new PaymentBlocked("MONTHLY_CHECKOUT_UNVALIDATED");
+  }
   return db.transaction(async tx => {
     const reference = `DORAVIA-${randomUUID()}`;
     const origin = process.env.APP_URL ?? process.env.FRONTEND_URL ?? "http://localhost:5173";
     const callback = details.tenant_id ? `${origin}/pago/resultado?ref=${reference}` : `${origin}/registro-post-pago?ref=${reference}&plan=${encodeURIComponent(plan.slug)}&monto=${snapshot.amount}`;
     const [payment] = await tx.insert(bold_payments).values({ ...details, reference_id: reference, callback_url: callback,
-      plan_id: plan.slug, ciclo_pago: "anual", monto: snapshot.amount, moneda: "COP", purchase_snapshot: snapshot }).returning();
+      plan_id: plan.slug, ciclo_pago: cycle, monto: snapshot.amount, moneda: "COP", purchase_snapshot: snapshot }).returning();
     await event(tx, payment, "purchase_created"); return payment;
   });
 }
@@ -114,14 +121,24 @@ export async function applyBoldPaymentInTransaction(tx: Tx, paymentId: string, r
   if (!registration && !tenant.activo) throw new PaymentBlocked("SUB001_TENANT_SUSPENSION_UNRESOLVED");
   const now = new Date();
   const [previous] = await tx.select().from(product_subscriptions).where(and(eq(product_subscriptions.tenant_id, tenant.id), eq(product_subscriptions.product, productFromPlan(plan.product))));
-  if (!registration && plan.product !== "erp" && previous?.status === "active" && previous.ends_at > now) throw new PaymentBlocked("SUB001_PRODUCT_RENEWAL_UNRESOLVED");
+  if (tenant.subscription_model_version!==2 && !registration && plan.product !== "erp" && previous?.status === "active" && previous.ends_at > now) throw new PaymentBlocked("SUB001_PRODUCT_RENEWAL_UNRESOLVED");
   if (!registration && plan.product === "erp" && tenant.plan_id !== plan.id && tenant.plan_ends_at > now && !tenant.trial_ends_at) throw new PaymentBlocked("SUB001_PLAN_CHANGE_UNRESOLVED");
+  if(p.ciclo_pago!=="anual"&&tenant.subscription_model_version!==2)throw new PaymentBlocked("SUB001_CYCLE_UNRESOLVED");
   let startsAt = now; let endsAt = new Date(now);
   if (plan.product === "erp" && !registration && tenant.plan_ends_at > now) startsAt = tenant.plan_ends_at;
   endsAt = new Date(startsAt); endsAt.setFullYear(endsAt.getFullYear() + 1);
+  if(tenant.subscription_model_version===2){
+    try {
+      const renewed=await renewSubscriptionInTransaction(tx,tenant.id,plan,p.ciclo_pago as "anual"|"mensual",p.monto,p.id,now,registration);
+      startsAt=renewed.startsAt;endsAt=renewed.endsAt;
+    } catch(error) {if(error instanceof SubscriptionRestrictionError)throw new PaymentBlocked("SUBSCRIPTION_REVIEW_REQUIRED");throw error;}
+  }
   if (plan.product === "erp") await tx.update(tenants).set({ plan_id: plan.id, plan_starts_at: startsAt, plan_ends_at: endsAt,
     activo: true, ultimo_pago_confirmado_at: now, trial_ends_at: null }).where(eq(tenants.id, tenant.id));
-  await activarSuscripcionProducto(tenant.id, plan.slug, tx, { startsAt, endsAt });
+  await activarSuscripcionProducto(tenant.id, plan.slug, tx, { startsAt, endsAt, managed:tenant.subscription_model_version===2 });
+  // The legacy helper provides addons/pool effects. Managed contract fields
+  // already written above remain authoritative (including trial/grace metadata).
+
   if (plan.product === "pos" && (plan.features as Record<string, boolean>).pos_multi_caja) {
     const [current] = await tx.select({ addons: tenants.addons }).from(tenants).where(eq(tenants.id, tenant.id));
     await tx.update(tenants).set({ addons: { ...((current.addons ?? {}) as Record<string, boolean>), pos_multi_caja: true } }).where(eq(tenants.id, tenant.id));
@@ -135,6 +152,7 @@ export async function applyBoldPaymentInTransaction(tx: Tx, paymentId: string, r
       .orderBy(asc(user_accesos.created_at), asc(user_accesos.id)).limit(2);
     if (accesses.length > 1) throw new PaymentBlocked("SUB001_COMMISSION_ATTRIBUTION_UNRESOLVED");
     const access = accesses[0];
+    if (access && p.ciclo_pago!=="anual")throw new PaymentBlocked("MONTHLY_COMMISSION_UNAPPROVED");
     if (access) {
       const [commission] = await tx.insert(comisiones_contador).values({ tenant_id: tenant.id, contador_user_id: access.user_id,
         bold_payment_id: p.id, tipo: "renovacion", porcentaje: "15", base_cop: plan.precio_anual_cop, valor_cop: Math.round(plan.precio_anual_cop * 15 / 100), pagada: false }).returning();

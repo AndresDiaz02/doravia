@@ -90,6 +90,8 @@ export const nominas_periodo = pgTable("nominas_periodo", {
   mes: integer("mes").notNull(),
   // null = ciclo mensual; 1 o 2 = primera/segunda quincena
   quincena: integer("quincena"),
+  quota_reserved_at: timestamp("quota_reserved_at", {withTimezone:true}),
+  quota_reserved_count: integer("quota_reserved_count").notNull().default(0),
   estado: varchar("estado", { length: 20 }).$type<EstadoNominaPeriodo>().notNull().default("borrador"),
   totales_calculados: jsonb("totales_calculados").$type<{
     total_devengado?: number;

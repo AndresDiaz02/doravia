@@ -14,8 +14,8 @@ import { Label } from "../components/ui/label";
 
 interface Metricas {
   arr: number; mrr: number; acv: number; ltv_estimado: number | null;
-  mrr_nuevo: number; mrr_churned_aprox: number; mrr_neto: number;
-  revenue_confirmado_mes: number; revenue_pendiente_mes: number;
+  mrr_nuevo: number | null; mrr_churned_aprox: number | null; mrr_neto: number | null;
+  revenue_confirmado_mes: number; revenue_pendiente_mes: number | null;
   cac_promedio: number | null; payback_meses: number | null;
   total_empresas: number; empresas_activas: number; nuevas_este_mes: number;
   vencen_pronto: number; gastos_anuales: number; ganancia_estimada: number;
@@ -23,6 +23,8 @@ interface Metricas {
 }
 
 interface Empresa {
+  subscription_model_version:number;
+  subscriptions:Array<{product:string;state:string;ends_at:string}>;
   id: string; nombre: string; nit: string; activo: boolean;
   correo: string | null; telefono: string | null; ciudad: string | null;
   plan_nombre: string; precio_anual: number;
@@ -110,6 +112,10 @@ export default function FundadorAdmin() {
 
   const FUENTES = ["instagram", "linkedin", "google", "referido_contador", "referido_cliente", "whatsapp", "directo", "otro"];
 
+  async function subscriptionAction(tenantId:string,product:string,action:string){
+    if(!window.confirm(action==="adoptar"?"¿Revisaste las fechas históricas? Se conservarán sin inferir pagos ni conceder días adicionales.":`¿Confirmas ${action} para ${product}? Los datos se conservarán.`))return;
+    try{await apiFetch(`/api/fundador/empresas/${tenantId}/suscripciones/${action==="adoptar"?"adoptar":`${product}/${action}`}`,{method:"POST",body:JSON.stringify(action==="adoptar"?{confirm_preserve_recorded_dates:true}:{})});await cargar();}catch{window.alert("No se pudo aplicar la transición. Revisa las restricciones y la vigencia.");}
+  }
   async function cargar() {
     setLoading(true);
     try {
@@ -188,7 +194,7 @@ export default function FundadorAdmin() {
   const conteoEtapa = Object.fromEntries(
     ETAPAS_RETENCION.map((e) => [e.key, retencion.filter((r) => r.etapa === e.key).length]),
   );
-  const mrrEtapa = Object.fromEntries(
+  const valorCatalogoEtapa = Object.fromEntries(
     ETAPAS_RETENCION.map((e) => [
       e.key,
       Math.round(retencion.filter((r) => r.etapa === e.key).reduce((s, r) => s + r.precio_anual / 12, 0)),
@@ -202,8 +208,8 @@ export default function FundadorAdmin() {
       <section>
         <h2 className="text-xs font-semibold text-gray-400 uppercase tracking-widest mb-3">Revenue</h2>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-          <KpiCard label="MRR" value={cop(metricas.mrr)} sub="Ingresos mensuales" color="text-emerald-600" />
-          <KpiCard label="ARR" value={cop(metricas.arr)} sub="Ingresos anuales" color="text-emerald-600" />
+          <KpiCard label="MRR" value={cop(metricas.mrr)} sub="Contratos pagados vigentes, normalizados" color="text-emerald-600" />
+          <KpiCard label="ARR" value={cop(metricas.arr)} sub="MRR × 12; no equivale a caja" color="text-emerald-600" />
           <KpiCard label="ACV promedio" value={cop(metricas.acv)} sub="Valor anual por empresa" />
           <KpiCard
             label="Ganancia estimada"
@@ -221,7 +227,7 @@ export default function FundadorAdmin() {
             </div>
             <div>
               <p className="text-xs text-gray-400">MRR nuevo</p>
-              <p className="text-lg font-bold text-emerald-600">{cop(metricas.mrr_nuevo)}</p>
+              <p className="text-lg font-bold text-emerald-600">{(metricas.mrr_nuevo===null?"Sin histórico verificado":cop(metricas.mrr_nuevo))}</p>
             </div>
           </div>
           <div className="bg-white rounded-xl border border-gray-200 p-4 flex items-center gap-3">
@@ -230,7 +236,7 @@ export default function FundadorAdmin() {
             </div>
             <div>
               <p className="text-xs text-gray-400">MRR churned</p>
-              <p className="text-lg font-bold text-red-500">{cop(metricas.mrr_churned_aprox)}</p>
+              <p className="text-lg font-bold text-red-500">{(metricas.mrr_churned_aprox===null?"Sin histórico verificado":cop(metricas.mrr_churned_aprox))}</p>
             </div>
           </div>
           <div className="bg-white rounded-xl border border-gray-200 p-4 flex items-center gap-3">
@@ -240,7 +246,7 @@ export default function FundadorAdmin() {
             <div>
               <p className="text-xs text-gray-400">Pagos confirmados</p>
               <p className="text-lg font-bold text-blue-600">{cop(metricas.revenue_confirmado_mes)}</p>
-              {metricas.revenue_pendiente_mes > 0 && (
+              {metricas.revenue_pendiente_mes !== null && metricas.revenue_pendiente_mes > 0 && (
                 <p className="text-xs text-amber-600">{cop(metricas.revenue_pendiente_mes)} pendiente</p>
               )}
             </div>
@@ -293,7 +299,7 @@ export default function FundadorAdmin() {
             >
               <p className="text-xs text-gray-400 mb-1">{e.label}</p>
               <p className="text-xl font-bold text-gray-900">{conteoEtapa[e.key] ?? 0}</p>
-              <p className="text-xs text-gray-400">{cop(mrrEtapa[e.key] ?? 0)}/mes</p>
+              <p className="text-xs text-gray-400">Catálogo: {cop(valorCatalogoEtapa[e.key] ?? 0)}/mes (no MRR)</p>
             </button>
           ))}
         </div>
@@ -437,6 +443,10 @@ export default function FundadorAdmin() {
                       </td>
                       <td className="px-4 py-3">
                         <p className="text-gray-700">{e.plan_nombre}</p>
+                        {e.subscription_model_version!==2?<button className="text-xs underline" onClick={()=>void subscriptionAction(e.id,"","adoptar")}>Revisar y adoptar vigencias</button>:null}
+                        {(e.subscriptions??[]).map(s=><div key={s.product} className="text-xs mt-2">{s.product}: {s.state} · {fmtFecha(s.ends_at)}
+                          <button className="ml-2 underline" onClick={()=>void subscriptionAction(e.id,s.product,s.state==="suspended"?"restore":"suspend")}>{s.state==="suspended"?"Restaurar según vigencia":"Suspender"}</button>
+                        </div>)}
                         <p className="text-xs text-gray-400">{cop(e.precio_anual)}/año</p>
                         {e.ltv_estimado && <p className="text-xs text-blue-500">LTV ~{cop(e.ltv_estimado)}</p>}
                       </td>

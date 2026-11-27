@@ -113,41 +113,10 @@ describe("POS commercial flow (PostgreSQL)", () => {
   });
 
   afterAll(async () => {
-    const { db, lineas_asiento, asientos_contables, pagos_venta_pos, items_venta_pos, movimientos_inventario, ventas_pos, turnos_pos, cajas_pos, productos, bodegas, cuentas_contables, idempotency_keys, users, tenants, plans } = database;
-    try {
-      if (server) await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
-    } finally {
-      // La aplicación no elimina empresas con historial contable: conserva
-      // el FK restrictivo. Esta limpieza se limita explícitamente a los dos
-      // tenants efímeros creados por esta suite, incluidos sus contadores.
-      await db.delete(lineas_asiento).where(sql`${lineas_asiento.asiento_id} IN (SELECT id FROM asientos_contables WHERE tenant_id = ${tenantAId})`);
-      await db.delete(pagos_venta_pos).where(sql`${pagos_venta_pos.venta_id} IN (SELECT id FROM ventas_pos WHERE tenant_id = ${tenantAId})`);
-      await db.delete(items_venta_pos).where(sql`${items_venta_pos.venta_id} IN (SELECT id FROM ventas_pos WHERE tenant_id = ${tenantAId})`);
-      await db.delete(movimientos_inventario).where(eq(movimientos_inventario.tenant_id, tenantAId));
-      await db.delete(ventas_pos).where(eq(ventas_pos.tenant_id, tenantAId));
-      await db.delete(asientos_contables).where(eq(asientos_contables.tenant_id, tenantAId));
-      await db.delete(turnos_pos).where(eq(turnos_pos.tenant_id, tenantAId));
-      await db.delete(cajas_pos).where(eq(cajas_pos.tenant_id, tenantAId));
-      await db.delete(cuentas_contables).where(eq(cuentas_contables.tenant_id, tenantAId));
-      await db.delete(productos).where(eq(productos.tenant_id, tenantAId));
-      await db.delete(bodegas).where(eq(bodegas.tenant_id, tenantAId));
-      await db.delete(idempotency_keys).where(eq(idempotency_keys.tenant_id, tenantAId));
-      // QA-002 debe permanecer ejecutable sin P0-INT-001. Si la migración P0
-      // está presente, borra únicamente los contadores de estos tenants.
-      try {
-        await db.execute(sql`DELETE FROM consecutivos_asientos WHERE tenant_id IN (${tenantAId}, ${tenantBId})`);
-      } catch (error) {
-        // En QA-002 aislado la migración P0 todavía no crea la tabla. Solo
-        // ignora ese caso; cualquier otra falla de limpieza sigue fallando.
-        const cause = error as { code?: string; cause?: { code?: string } };
-        if (cause.code !== "42P01" && cause.cause?.code !== "42P01") throw error;
-      }
-      await db.delete(users).where(eq(users.tenant_id, tenantAId));
-      await db.delete(tenants).where(eq(tenants.id, tenantAId));
-      await db.delete(productos).where(eq(productos.tenant_id, tenantBId));
-      await db.delete(tenants).where(eq(tenants.id, tenantBId));
-      await db.delete(plans).where(eq(plans.id, planId));
-    }
+    if (server) await new Promise<void>((resolve,reject)=>server.close(error=>error?reject(error):resolve()));
+    // FIN-001: posted synthetic journals are intentionally immutable. The guarded
+    // integration runner resets only its dedicated local QA schema on the next run.
+    // Keep fixtures for post-run diagnostics rather than weakening ledger guards.
   });
 
   it("registra una venta, conserva el pago, descuenta stock, crea asiento y cierra caja", async () => {

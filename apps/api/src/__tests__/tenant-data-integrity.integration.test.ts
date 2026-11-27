@@ -86,23 +86,10 @@ describe("SEC-004 tenant-owned relationships (PostgreSQL)", () => {
   });
 
   afterAll(async () => {
-    if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
-    if (!d || tenant.length !== 2) return;
-    for (const [child, parent, fk] of [["items_nota_credito","notas_credito","nota_credito_id"],["items_nota_debito","notas_debito","nota_debito_id"],["items_venta_pos","ventas_pos","venta_id"],["pagos_venta_pos","ventas_pos","venta_id"],["items_factura","facturas","factura_id"],["retenciones_factura","facturas","factura_id"],["items_fiado","fiados","fiado_id"],["abonos_fiado","fiados","fiado_id"],["nominas_detalle","nominas_periodo","nomina_periodo_id"],["lineas_asiento","asientos_contables","asiento_id"]]) {
-      if (child === "nominas_detalle") {
-        await d.db.execute(sql`update nominas_detalle set documento_soporte_id=null where nomina_periodo_id in (select id from nominas_periodo where tenant_id in (${tenant[0]}::uuid,${tenant[1]}::uuid))`);
-        await d.db.execute(sql`delete from documentos_soporte_nomina where tenant_id in (${tenant[0]}::uuid,${tenant[1]}::uuid)`);
-      }
-      await d.db.execute(sql`delete from ${sql.identifier(child)} where ${sql.identifier(fk)} in (select id from ${sql.identifier(parent)} where tenant_id in (${tenant[0]}::uuid,${tenant[1]}::uuid))`);
-    }
-    for (const table of ["notas_credito","notas_debito","gastos_caja_pos","devoluciones_pos","ventas_pos","fiados","turnos_pos","movimientos_inventario","componentes_producto","facturas","gastos","nominas_periodo","empleados","asientos_contables","resoluciones_dian","productos","proveedores","clientes","bodegas","cajas_pos","cuentas_contables","centros_costos"]) await d.db.execute(sql`delete from ${sql.identifier(table)} where tenant_id in (${tenant[0]}::uuid,${tenant[1]}::uuid)`);
-    if (globalAccount) await d.db.delete(d.cuentas_contables).where(eq(d.cuentas_contables.id, globalAccount));
-    await d.db.delete(d.user_accesos).where(inArray(d.user_accesos.user_id, user));
-    await d.db.delete(d.refresh_tokens).where(inArray(d.refresh_tokens.user_id, user));
-    await d.db.delete(d.users).where(inArray(d.users.id, user));
-    await d.db.execute(sql`delete from consecutivos_asientos where tenant_id in (${tenant[0]}::uuid,${tenant[1]}::uuid)`);
-    await d.db.delete(d.tenants).where(inArray(d.tenants.id, tenant));
-    await d.db.delete(d.plans).where(eq(d.plans.id, planId));
+    if (server) await new Promise<void>((resolve,reject)=>server.close(error=>error?reject(error):resolve()));
+    // FIN-001: posted synthetic journals are intentionally immutable. The guarded
+    // integration runner resets only its dedicated local QA schema on the next run.
+    // Keep fixtures for post-run diagnostics rather than weakening ledger guards.
   });
 
   it("rejects foreign products before persisting a new invoice (AUD-001)", async () => {

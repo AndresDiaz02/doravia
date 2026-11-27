@@ -1,3 +1,4 @@
+import {siguienteNumeroAsiento} from "../services/contabilidad.service.js";
 import { Router } from "express";
 import {
   db, facturas, clientes, notas_debito, items_nota_debito,
@@ -182,12 +183,14 @@ router.post("/factura/:facturaId", async (req, res) => {
         .where(and(eq(cuentas_contables.codigo, "2408"), eq(cuentas_contables.tenant_id, req.tenantId)))
         .limit(1);
 
+      if(!cxc||!ventas||(iva_total>0&&!cuentaIva))throw Error("Faltan cuentas para contabilizar la nota; operación revertida.");
       if (cxc && ventas) {
         const [asiento] = await tx
           .insert(asientos_contables)
           .values({
             tenant_id: req.tenantId,
-            numero,
+            integrity_version:1,source_type:'nota_debito',referencia_id:n.id,
+            numero:await siguienteNumeroAsiento(req.tenantId,fechaEmision.getFullYear(),tx),
             fecha: fechaEmision.toISOString().split("T")[0],
             descripcion: `Nota débito ${numero} — ${tipo}`,
             origen: "ajuste" as const,

@@ -290,8 +290,10 @@ describe.runIf(isLocalIntegrationDatabase)("P0-INT-001 POS transactional integri
         // infraestructura deje un trigger P0 instalado para otra suite.
         for (const cleanup of [...pendingFailureTriggerCleanups]) await cleanup();
       } finally {
-        for (const tenantId of [tenantAId, tenantBId, tenantCId]) await cleanupTestTenant(tenantId);
-        await database.db.delete(database.plans).where(eq(database.plans.id, planId));
+        // FIN-001: retain immutable posted QA fixtures for diagnostic queries.
+        // The guarded runner resets the dedicated QA schema on the next run.
+        // All failure-injection triggers above are still removed.
+
       }
     }
   });

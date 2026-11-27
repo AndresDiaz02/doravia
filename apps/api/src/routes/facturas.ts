@@ -1,3 +1,5 @@
+import {financialOperation} from "../services/financial-operation.service.js";
+import {crearAsientoPagoFactura} from "../services/contabilidad.service.js";
 import {isSubscriptionLimitError} from "../lib/subscription-errors.js";
 import { Router, type Request, type Response } from "express";
 import { db, facturas, items_factura, clientes, retenciones_factura, resoluciones_dian } from "@workspace/db";
@@ -156,28 +158,21 @@ router.post("/:id/reenviar", async (req, res) => {
 // PATCH /api/facturas/:id/marcar-pagada
 router.patch("/:id/marcar-pagada", async (req, res) => {
   if (!requireOperadorVentas(req, res)) return;
-  const [factura] = await db
-    .select()
-    .from(facturas)
-    .where(and(eq(facturas.id, req.params.id), eq(facturas.tenant_id, req.tenantId)))
-    .limit(1);
+  if(!["efectivo","banco"].includes(req.body.medio))return res.status(422).json({error:"Selecciona explícitamente efectivo o banco para registrar el recibo."});
+  try{
+   const actualizada=await financialOperation(req.tenantId,"factura.pagar",req.header("Idempotency-Key"),{id:req.params.id,body:req.body},async tx=>{
+    const [factura]=await tx.select().from(facturas).where(and(eq(facturas.id,req.params.id),eq(facturas.tenant_id,req.tenantId))).for("update");
+    if(!factura||factura.estado!=="aceptada")throw Error("La factura no existe o no está aceptada.");
+    if(factura.pagada_at){
+     const proof=await tx.execute(sql`SELECT id FROM asientos_contables WHERE tenant_id=${req.tenantId}::uuid AND source_type='pago_factura' AND referencia_id=${factura.id}::uuid`);
+     if(!proof.length)throw Error("El pago histórico no tiene comprobante verificable; requiere revisión.");
+     return factura;
+    }
+    await crearAsientoPagoFactura(req.tenantId,factura,req.body.medio,new Date().toISOString().slice(0,10),tx);
+    return (await tx.update(facturas).set({pagada_at:new Date()}).where(and(eq(facturas.id,factura.id),eq(facturas.tenant_id,req.tenantId))).returning())[0];
+   });res.json(actualizada);
+  }catch(err){res.status(422).json({error:err instanceof Error?err.message:"No se pudo registrar el recibo."});}
 
-  if (!factura) return res.status(404).json({ error: "Factura no encontrada." });
-  if (factura.estado !== "aceptada") {
-    return res.status(422).json({ error: "Solo las facturas aceptadas pueden marcarse como pagadas." });
-  }
-  if (factura.pagada_at) {
-    return res.status(422).json({ error: "La factura ya está marcada como pagada." });
-  }
-
-  const [actualizada] = await db
-    .update(facturas)
-    .set({ pagada_at: new Date() })
-    .where(eq(facturas.id, factura.id))
-    .returning();
-
-  void audit({ tenantId: req.tenantId, userId: req.userId, accion: "factura.marcada_pagada", entidadTipo: "factura", entidadId: factura.id, detalle: { numero: factura.numero, total: factura.total }, ip: req.ip });
-  res.json(actualizada);
 });
 
 // POST /api/facturas/:id/reenviar-dian — reintenta el envío a Plemsi para facturas con error o pendientes

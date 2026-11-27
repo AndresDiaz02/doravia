@@ -1,4 +1,4 @@
-﻿import { pgTable, uuid, varchar, timestamp, numeric, date, smallint, boolean } from "drizzle-orm/pg-core";
+import { pgTable, uuid, varchar, timestamp, numeric, date, smallint, boolean, integer } from "drizzle-orm/pg-core";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { tenants } from "./tenants.ts";
 
@@ -29,6 +29,9 @@ export const cuentas_contables = pgTable("cuentas_contables", {
 export const asientos_contables = pgTable("asientos_contables", {
   id: uuid("id").primaryKey().defaultRandom(),
   tenant_id: uuid("tenant_id").notNull().references(() => tenants.id),
+  integrity_version: integer("integrity_version").notNull().default(0),
+  source_type: varchar("source_type", {length:40}),
+  reverses_id: uuid("reverses_id"),
   numero: varchar("numero", { length: 30 }).notNull(), // ej. "AC-2025-001"
   fecha: date("fecha").notNull(),
   descripcion: varchar("descripcion", { length: 300 }).notNull(),

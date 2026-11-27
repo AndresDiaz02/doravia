@@ -1,3 +1,4 @@
+import {cents} from "../lib/money.js";
 import { Router } from "express";
 import multer from "multer";
 import * as XLSX from "xlsx";
@@ -374,15 +375,20 @@ router.post("/:id/match", requireContableOperativo, async (req, res) => {
   if (!linea) return res.status(404).json({ error: "Línea de asiento no encontrada." });
   if (linea.linea.movimiento_banco_id) return res.status(422).json({ error: "Esta línea de asiento ya está conciliada con otro movimiento." });
 
-  // Aplicar match en transacción
-  await db.transaction(async (tx) => {
-    await tx.update(movimientos_banco)
-      .set({ estado: "conciliado", linea_asiento_id })
-      .where(eq(movimientos_banco.id, movimiento_banco_id));
-    await tx.update(lineas_asiento)
-      .set({ movimiento_banco_id })
-      .where(eq(lineas_asiento.id, linea_asiento_id));
-  });
+  try{await db.transaction(async tx=>{
+    const [current]=await tx.select().from(conciliaciones).where(and(eq(conciliaciones.id,req.params.id),eq(conciliaciones.tenant_id,req.tenantId))).for("update");
+    if(!current||current.estado==="cerrada")throw Error("Conciliación cerrada o no disponible.");
+    const [bank]=await tx.select().from(cuentas_bancarias).where(and(eq(cuentas_bancarias.id,current.cuenta_bancaria_id),eq(cuentas_bancarias.tenant_id,req.tenantId))).for("share");
+    const [movement]=await tx.select().from(movimientos_banco).where(and(eq(movimientos_banco.id,movimiento_banco_id),eq(movimientos_banco.conciliacion_id,current.id))).for("update");
+    const [entryLine]=await tx.select().from(lineas_asiento).where(eq(lineas_asiento.id,linea_asiento_id)).for("update");
+    const [entry]=entryLine?await tx.select().from(asientos_contables).where(and(eq(asientos_contables.id,entryLine.asiento_id),eq(asientos_contables.tenant_id,req.tenantId))):[];
+    if(!movement||!entryLine||!entry||movement.estado==="conciliado"||entryLine.movimiento_banco_id)throw Error("Movimiento o línea ya conciliados o ajenos.");
+    if(!bank?.cuenta_contable_id||bank.cuenta_contable_id!==entryLine.cuenta_id)throw Error("La línea no pertenece a la cuenta contable del banco.");
+    const value=cents(entryLine.debito)-cents(entryLine.credito);
+    if(cents(movement.monto)!==value)throw Error("Los importes de la conciliación no coinciden.");
+    await tx.update(movimientos_banco).set({estado:"conciliado",linea_asiento_id}).where(eq(movimientos_banco.id,movimiento_banco_id));
+    await tx.update(lineas_asiento).set({movimiento_banco_id}).where(eq(lineas_asiento.id,linea_asiento_id));
+  });}catch(err){return res.status(422).json({error:err instanceof Error?err.message:"No se pudo conciliar."});}
 
   res.json({ ok: true, movimiento_banco_id, linea_asiento_id });
 });
@@ -399,14 +405,15 @@ router.delete("/:id/match/:movId", requireContableOperativo, async (req, res) =>
   if (mov.estado !== "conciliado" || !mov.linea_asiento_id)
     return res.status(422).json({ error: "Este movimiento no está conciliado." });
 
-  await db.transaction(async (tx) => {
-    await tx.update(lineas_asiento)
-      .set({ movimiento_banco_id: null })
-      .where(eq(lineas_asiento.id, mov.linea_asiento_id!));
-    await tx.update(movimientos_banco)
-      .set({ estado: "pendiente", linea_asiento_id: null })
-      .where(eq(movimientos_banco.id, req.params.movId));
-  });
+  try{await db.transaction(async tx=>{
+    const [current]=await tx.select().from(conciliaciones).where(and(eq(conciliaciones.id,req.params.id),eq(conciliaciones.tenant_id,req.tenantId))).for("update");
+    if(!current||current.estado==="cerrada")throw Error("Conciliación cerrada.");
+    const [movement]=await tx.select().from(movimientos_banco).where(and(eq(movimientos_banco.id,req.params.movId),eq(movimientos_banco.conciliacion_id,current.id))).for("update");
+    if(!movement?.linea_asiento_id)return;
+    await tx.select().from(lineas_asiento).where(eq(lineas_asiento.id,movement.linea_asiento_id)).for("update");
+    await tx.update(lineas_asiento).set({movimiento_banco_id:null}).where(and(eq(lineas_asiento.id,movement.linea_asiento_id),eq(lineas_asiento.movimiento_banco_id,movement.id)));
+    await tx.update(movimientos_banco).set({estado:"pendiente",linea_asiento_id:null}).where(eq(movimientos_banco.id,movement.id));
+  });}catch(err){return res.status(422).json({error:err instanceof Error?err.message:"No se pudo deshacer la conciliación."});}
 
   res.json({ ok: true });
 });

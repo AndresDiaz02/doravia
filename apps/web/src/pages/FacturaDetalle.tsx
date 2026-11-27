@@ -151,8 +151,10 @@ export function FacturaDetalle() {
     if (!factura) return;
     setMarcandoPagada(true);
     try {
+      const medio=window.prompt("Medio del pago recibido: efectivo o banco. Solo pago total sin retenciones.");
+      if(medio!=="efectivo"&&medio!=="banco")return;
       const actualizada = await apiFetch<Factura>(`/api/facturas/${factura.id}/marcar-pagada`, {
-        method: "PATCH",
+        method: "PATCH",body:JSON.stringify({medio}),
       });
       setFactura((prev) => (prev ? { ...prev, ...actualizada } : prev));
     } catch (err) {

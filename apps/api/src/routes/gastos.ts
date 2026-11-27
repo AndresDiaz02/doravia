@@ -1,3 +1,4 @@
+import {financialOperation} from "../services/financial-operation.service.js";
 import { assertOwnedIds, TenantReferenceError } from "../services/tenant-references.service.js";
 import { Router } from "express";
 import { db, gastos, proveedores } from "@workspace/db";
@@ -237,15 +238,17 @@ router.post("/", requireContableOperativo, async (req, res) => {
 
 // PATCH /api/gastos/:id
 router.patch("/:id", requireContableOperativo, async (req, res) => {
-  const [gasto] = await db
+  try {
+    const actualizado=await financialOperation(req.tenantId,"gasto.update",req.header("Idempotency-Key"),{id:req.params.id,body:req.body},async tx=>{
+  const [gasto] = await tx
     .select()
     .from(gastos)
     .where(and(eq(gastos.id, req.params.id), eq(gastos.tenant_id, req.tenantId)))
-    .limit(1);
+    .limit(1).for("update");
 
-  if (!gasto) return res.status(404).json({ error: "Gasto no encontrado." });
-  if (gasto.estado === "pagado") {
-    return res.status(422).json({ error: "No se puede modificar un gasto ya pagado." });
+  if (!gasto) throw new Error("Gasto no encontrado.");
+  if (gasto.estado === "pagado" || gasto.asiento_id) {
+    throw new Error("No se puede modificar un gasto ya pagado.");
   }
 
   const { proveedor_id, categoria, descripcion, monto, iva, fecha, fecha_vencimiento, estado, observaciones } = req.body;
@@ -254,21 +257,19 @@ router.patch("/:id", requireContableOperativo, async (req, res) => {
   const ivaNum = iva !== undefined ? Number(iva) : Number(gasto.iva);
 
   if (monto !== undefined && (isNaN(montoNum) || montoNum <= 0)) {
-    return res.status(400).json({ error: "El monto debe ser un número mayor a cero." });
+    throw new Error("El monto debe ser un número mayor a cero.");
   }
   if (iva !== undefined && (isNaN(ivaNum) || ivaNum < 0)) {
-    return res.status(400).json({ error: "El IVA no puede ser negativo." });
+    throw new Error("El IVA no puede ser negativo.");
   }
 
-  try { await assertOwnedIds(req.tenantId, "proveedores", [proveedor_id]); }
-  catch (err) {
-    if (err instanceof TenantReferenceError) return res.status(422).json({ error: err.message });
-    return res.status(500).json({ error: "No se pudieron validar las referencias." });
-  }
+  await assertOwnedIds(req.tenantId,"proveedores",[proveedor_id],tx);
+  await verificarPeriodoAbierto(req.tenantId,gasto.fecha,tx);
+  await verificarPeriodoAbierto(req.tenantId,fecha??gasto.fecha,tx);
 
   const aprobandoAhora = estado === "aprobado" && gasto.estado !== "aprobado" && !gasto.asiento_id;
 
-  const [actualizado] = await db
+  const [actualizado] = await tx
     .update(gastos)
     .set({
       ...(proveedor_id !== undefined && { proveedor_id: proveedor_id || null }),
@@ -286,52 +287,30 @@ router.patch("/:id", requireContableOperativo, async (req, res) => {
     .returning();
 
   if (aprobandoAhora) {
-    try {
-      const asientoId = await crearAsientoGasto(req.tenantId, actualizado);
-      await db.update(gastos).set({ asiento_id: asientoId }).where(eq(gastos.id, actualizado.id));
-      actualizado.asiento_id = asientoId;
-    } catch (err) {
-      console.error("Error al crear asiento de gasto:", err);
-    }
+    const asientoId = await crearAsientoGasto(req.tenantId, actualizado,tx);
+    await tx.update(gastos).set({asiento_id:asientoId}).where(and(eq(gastos.id,actualizado.id),eq(gastos.tenant_id,req.tenantId)));
+    actualizado.asiento_id=asientoId;
   }
 
-  res.json(actualizado);
+  return actualizado;
+    });res.json(actualizado);
+  }catch(err){res.status(422).json({error:err instanceof Error?err.message:"No se pudo actualizar el gasto."});}
 });
 
 // PATCH /api/gastos/:id/pagar
 router.patch("/:id/pagar", requireContableOperativo, async (req, res) => {
-  const [gasto] = await db
-    .select()
-    .from(gastos)
-    .where(and(eq(gastos.id, req.params.id), eq(gastos.tenant_id, req.tenantId)))
-    .limit(1);
-
-  if (!gasto) return res.status(404).json({ error: "Gasto no encontrado." });
-  if (gasto.estado === "pagado") {
-    return res.status(422).json({ error: "El gasto ya está marcado como pagado." });
-  }
-
-  if (gasto.estado !== "aprobado" || !gasto.asiento_id) {
-    return res.status(422).json({ error: "Primero aprueba el gasto y verifica que tenga su asiento de causación antes de pagarlo." });
-  }
-  if (!gasto.proveedor_id) {
-    return res.status(422).json({ error: "Este gasto fue registrado como pago directo; no tiene una cuenta por pagar a cancelar." });
-  }
-  const fechaPago = typeof req.body?.fecha === "string" ? req.body.fecha.slice(0, 10) : new Date().toISOString().slice(0, 10);
-  const medio = req.body?.medio === "efectivo" ? "efectivo" : "banco";
   try {
-    await crearAsientoPagoProveedor(req.tenantId, gasto, fechaPago, medio);
-  } catch (err) {
-    return res.status((err as { status?: number })?.status ?? 422).json({ error: err instanceof Error ? err.message : "No fue posible registrar el pago." });
-  }
+   const actualizado=await financialOperation(req.tenantId,"gasto.pagar",req.header("Idempotency-Key"),{id:req.params.id,body:req.body},async tx=>{
+    const [gasto]=await tx.select().from(gastos).where(and(eq(gastos.id,req.params.id),eq(gastos.tenant_id,req.tenantId))).for("update");
+    if(!gasto)throw Error("Gasto no encontrado.");
+    if(gasto.estado==="pagado")return gasto;
+    if(gasto.estado!=="aprobado"||!gasto.asiento_id||!gasto.proveedor_id)throw Error("Primero debe existir una cuenta por pagar causada con proveedor.");
+    const fecha=typeof req.body.fecha==="string"?req.body.fecha.slice(0,10):new Date().toISOString().slice(0,10);
+    await crearAsientoPagoProveedor(req.tenantId,gasto,fecha,req.body.medio==="efectivo"?"efectivo":"banco",tx);
+    return (await tx.update(gastos).set({estado:"pagado",pagado_at:new Date()}).where(and(eq(gastos.id,gasto.id),eq(gastos.tenant_id,req.tenantId))).returning())[0];
+   });res.json(actualizado);
+  }catch(err){res.status(422).json({error:err instanceof Error?err.message:"No se pudo pagar el gasto."});}
 
-  const [actualizado] = await db
-    .update(gastos)
-    .set({ estado: "pagado", pagado_at: new Date() })
-    .where(eq(gastos.id, gasto.id))
-    .returning();
-
-  res.json(actualizado);
 });
 
 export default router;

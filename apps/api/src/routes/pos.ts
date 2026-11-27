@@ -1,3 +1,5 @@
+import {financialOperation} from "../services/financial-operation.service.js";
+import {cents,amount} from "../lib/money.js";
 import { assertOwnedIds, TenantReferenceError } from "../services/tenant-references.service.js";
 import { Router } from "express";
 import { db, cajas_pos, turnos_pos, ventas_pos, items_venta_pos, pagos_venta_pos, productos, movimientos_inventario, bodegas, fiados, items_fiado, abonos_fiado, citas_pos, gastos_caja_pos, devoluciones_pos, resoluciones_dian, clientes } from "@workspace/db";
@@ -688,8 +690,8 @@ router.post("/ventas", async (req, res) => {
           bodega_id: bodegaIdParaInventario,
           tipo: "salida",
           cantidad: String(item.cantidad),
-          costo_unitario: String(item.precio_unitario),
-          referencia_tipo: "factura",
+          costo_unitario: String(item.producto.precio_base),
+          referencia_tipo: "venta_pos",
           referencia_id: venta.id,
           observaciones: `Venta POS ${numero}`,
         });
@@ -931,7 +933,10 @@ router.post("/gastos-caja", async (req, res) => {
     }
     if (turno.caja_id !== caja_id) return res.status(400).json({ error: "La caja no corresponde al turno abierto." });
 
-    const [gasto] = await db.insert(gastos_caja_pos).values({
+    const gasto=await financialOperation(req.tenantId,"pos.gasto",req.header("Idempotency-Key"),req.body,async tx=>{
+    const [locked]=await tx.select().from(turnos_pos).where(and(eq(turnos_pos.id,turno_id),eq(turnos_pos.tenant_id,req.tenantId))).for("update");
+    if(!locked||locked.estado!=="abierto")throw Error("Turno cerrado.");
+    const [gasto] = await tx.insert(gastos_caja_pos).values({
       tenant_id: req.tenantId,
       turno_id,
       caja_id,
@@ -941,14 +946,11 @@ router.post("/gastos-caja", async (req, res) => {
       descripcion: descripcion ?? null,
     }).returning();
 
-    try {
-      const asientoId = await crearAsientoGastoCaja(req.tenantId, gasto);
-      await db.update(gastos_caja_pos).set({ asiento_id: asientoId }).where(eq(gastos_caja_pos.id, gasto.id));
-      gasto.asiento_id = asientoId;
-    } catch {
-      // asiento falla silenciosamente — el gasto queda registrado
-    }
-
+    const asientoId=await crearAsientoGastoCaja(req.tenantId,gasto,tx);
+    await tx.update(gastos_caja_pos).set({asiento_id:asientoId}).where(and(eq(gastos_caja_pos.id,gasto.id),eq(gastos_caja_pos.tenant_id,req.tenantId)));
+    gasto.asiento_id=asientoId;
+    return gasto;
+    });
     res.status(201).json(gasto);
   } catch (err) {
     console.error("[POST gastos-caja]", err);
@@ -1016,9 +1018,12 @@ router.post("/devoluciones", async (req, res) => {
       return res.status(403).json({ error: "No puedes registrar devoluciones en el turno de otro usuario.", code: "POS_TURNO_FORBIDDEN" });
     }
 
-    const devolucion = await db.transaction(async (tx) => {
+    const devolucion = await financialOperation(req.tenantId,"pos.devolucion",req.header("Idempotency-Key"),req.body,async (tx) => {
       // Serializa devoluciones de una venta para impedir reembolsos acumulados excesivos.
       await tx.execute(sql`SELECT id FROM ventas_pos WHERE id = ${venta.id} FOR UPDATE`);
+      const [actual]=await tx.select().from(ventas_pos).where(and(eq(ventas_pos.id,venta.id),eq(ventas_pos.tenant_id,req.tenantId)));
+      if(actual.estado==='anulada')throw Error('La venta fue anulada.');
+      if(Number(actual.iva_total)>0||actual.estado_dian==='enviado')throw Error('La devolución tributaria requiere nota y política contable validadas; operación restringida.');
       const [{ totalDevuelto }] = await tx
         .select({ totalDevuelto: sql<string>`coalesce(sum(${devoluciones_pos.monto_devuelto}), 0)` })
         .from(devoluciones_pos)
@@ -1036,17 +1041,11 @@ router.post("/devoluciones", async (req, res) => {
         metodo_devolucion: metodo_devolucion ?? "efectivo",
         motivo: motivo ?? null,
       }).returning();
-      return creada;
+      const asientoId=await crearAsientoDevolucionPOS(req.tenantId,creada,tx);
+      await tx.update(devoluciones_pos).set({asiento_id:asientoId}).where(and(eq(devoluciones_pos.id,creada.id),eq(devoluciones_pos.tenant_id,req.tenantId)));
+      return {...creada,asiento_id:asientoId};
     });
     if (!devolucion) return res.status(400).json({ error: "El monto devuelto supera el saldo disponible de esta venta." });
-
-    try {
-      const asientoId = await crearAsientoDevolucionPOS(req.tenantId, devolucion);
-      await db.update(devoluciones_pos).set({ asiento_id: asientoId }).where(eq(devoluciones_pos.id, devolucion.id));
-      devolucion.asiento_id = asientoId;
-    } catch {
-      // asiento falla silenciosamente
-    }
 
     res.status(201).json(devolucion);
   } catch (err) {
@@ -1122,7 +1121,7 @@ router.post("/fiados", async (req, res) => {
   await assertOwnedIds(req.tenantId, "cajas_pos", [caja_id]);
   await assertOwnedIds(req.tenantId, "productos", items.map((item) => item.producto_id));
 
-  const fiado = await db.transaction(async (tx) => {
+  const fiado = await financialOperation(req.tenantId,"pos.fiado",req.header("Idempotency-Key"),req.body,async (tx) => {
   const [fiado] = await tx.insert(fiados).values({
     tenant_id: req.tenantId,
     caja_id: caja_id ?? null,
@@ -1175,21 +1174,18 @@ router.post("/fiados", async (req, res) => {
         await tx.insert(movimientos_inventario).values({
           tenant_id: req.tenantId, bodega_id: bodega.id,
           producto_id: item.producto_id!, tipo: "salida",
-          cantidad: String(item.cantidad), costo_unitario: String(item.precio_unitario),
-          referencia_tipo: "factura",
+          cantidad: String(item.cantidad), costo_unitario: String((await tx.select({cost:productos.precio_base}).from(productos).where(and(eq(productos.id,item.producto_id!),eq(productos.tenant_id,req.tenantId))))[0].cost),
+          referencia_tipo: "fiado",referencia_id:fiado.id,
           observaciones: `Cartera: ${fiado.id} – ${nombre_cliente}`,
         });
       }
     }
   }
 
-  return fiado;
+  const asientoId=await crearAsientoFiado(req.tenantId,fiado,0,tx);
+  await tx.update(fiados).set({asiento_id:asientoId}).where(and(eq(fiados.id,fiado.id),eq(fiados.tenant_id,req.tenantId)));
+  return {...fiado,asiento_id:asientoId};
   });
-
-  try {
-    const asientoId = await crearAsientoFiado(req.tenantId, fiado);
-    await db.update(fiados).set({ asiento_id: asientoId }).where(eq(fiados.id, fiado.id));
-  } catch { /* plan sin contabilidad */ }
 
   res.status(201).json(fiado);
   } catch (err) {
@@ -1206,49 +1202,21 @@ router.post("/fiados/:id/abonos", async (req, res) => {
     return res.status(400).json({ error: "Método de pago no válido." });
   }
 
-  const [fiado] = await db
-    .select()
-    .from(fiados)
-    .where(and(eq(fiados.id, req.params.id), eq(fiados.tenant_id, req.tenantId)));
-  if (!fiado) return res.status(404).json({ error: "Fiado no encontrado." });
-  if (fiado.estado === "pagado") return res.status(400).json({ error: "Este fiado ya está pagado." });
+  try{
+   const result=await financialOperation(req.tenantId,"pos.abono",req.header("Idempotency-Key"),{id:req.params.id,body:req.body},async tx=>{
+    const [fiado]=await tx.select().from(fiados).where(and(eq(fiados.id,req.params.id),eq(fiados.tenant_id,req.tenantId))).for("update");
+    if(!fiado)throw Error("Fiado no encontrado.");
+    const saldo=cents(fiado.monto_total)-cents(fiado.monto_pagado);
+    if(saldo<=0n)throw Error("El fiado ya está pagado.");
+    const requested=cents(monto),paid=requested>saldo?saldo:requested;
+    const [abono]=await tx.insert(abonos_fiado).values({fiado_id:fiado.id,usuario_id:req.userId,monto:amount(paid),metodo_pago:metodo_pago??"efectivo",notas:notas??null}).returning();
+    const state=saldo===paid?"pagado":"pendiente";
+    await tx.update(fiados).set({monto_pagado:amount(cents(fiado.monto_pagado)+paid),estado:state,updated_at:new Date()}).where(and(eq(fiados.id,fiado.id),eq(fiados.tenant_id,req.tenantId)));
+    await crearAsientoAbonoFiado(req.tenantId,abono,fiado.nombre_cliente,tx);
+    return {abono,saldo:Number(amount(saldo-paid)),estado:state};
+   });res.status(201).json(result);
+  }catch(err){res.status(422).json({error:err instanceof Error?err.message:"No se pudo aplicar el abono."});}
 
-  const saldoActual = Number(fiado.monto_total) - Number(fiado.monto_pagado);
-  const montoAbono = Math.min(monto, saldoActual);
-  const nuevoPagado = Number(fiado.monto_pagado) + montoAbono;
-  const nuevaSaldo = Number(fiado.monto_total) - nuevoPagado;
-  const nuevoEstado = nuevaSaldo <= 0 ? "pagado" : "pendiente";
-
-  const [abono] = await db.insert(abonos_fiado).values({
-    fiado_id: fiado.id,
-    usuario_id: req.userId,
-    monto: String(montoAbono),
-    metodo_pago: metodo_pago ?? "efectivo",
-    notas: notas ?? null,
-  }).returning();
-
-  // Actualización optimista: si otro cajero abonó antes, se elimina este intento y se pide recargar.
-  // Así no queda un abono creado con un saldo que ya cambió.
-  const [fiadoActualizado] = await db.update(fiados).set({
-    monto_pagado: String(nuevoPagado),
-    estado: nuevoEstado,
-    updated_at: new Date(),
-  }).where(and(
-    eq(fiados.id, fiado.id),
-    eq(fiados.tenant_id, req.tenantId),
-    eq(fiados.monto_pagado, fiado.monto_pagado),
-  )).returning();
-
-  if (!fiadoActualizado) {
-    await db.delete(abonos_fiado).where(eq(abonos_fiado.id, abono.id));
-    return res.status(409).json({ error: "El saldo cambiÃ³ mientras registrabas el abono. Actualiza la cuenta e intÃ©ntalo de nuevo.", code: "FIADO_SALDO_CONFLICT" });
-  }
-
-  try {
-    await crearAsientoAbonoFiado(req.tenantId, abono, fiado.nombre_cliente);
-  } catch { /* plan sin contabilidad */ }
-
-  res.status(201).json({ abono, saldo: nuevaSaldo, estado: nuevoEstado });
 });
 
 router.patch("/fiados/:id", async (req, res) => {
@@ -1287,7 +1255,12 @@ router.patch("/ventas/:id/anular", async (req, res) => {
     return res.status(403).json({ error: "No puedes anular ventas de otro usuario.", code: "POS_TURNO_FORBIDDEN" });
   }
 
-  const anuladaAhora = await db.transaction(async (tx) => {
+  try {
+  const anuladaAhora = await financialOperation(req.tenantId,"pos.anular",req.header("Idempotency-Key"),{id:req.params.id,body:req.body},async (tx) => {
+    const [locked]=await tx.select().from(ventas_pos).where(and(eq(ventas_pos.id,venta.id),eq(ventas_pos.tenant_id,req.tenantId))).for("update");
+    if(locked.estado_dian==="enviado")throw Error("La venta ya fue enviada a la DIAN.");
+    const [refunded]=await tx.select({n:count()}).from(devoluciones_pos).where(and(eq(devoluciones_pos.venta_id,venta.id),eq(devoluciones_pos.tenant_id,req.tenantId)));
+    if(Number(refunded.n)>0)throw Error("La venta tiene devoluciones; requiere conciliación antes de anular.");
     // La venta anulada revierte los movimientos de inventario generados por esta venta.
     const [ventaAnulada] = await tx
       .update(ventas_pos)
@@ -1308,6 +1281,7 @@ router.patch("/ventas/:id/anular", async (req, res) => {
         .where(and(
           eq(movimientos_inventario.tenant_id, req.tenantId),
           eq(movimientos_inventario.referencia_id, venta.id),
+          sql`(${movimientos_inventario.referencia_tipo} = 'venta_pos' OR (${movimientos_inventario.referencia_tipo} = 'factura' AND NOT EXISTS(SELECT 1 FROM facturas f WHERE f.id=${venta.id}::uuid)))`,
           eq(movimientos_inventario.tipo, "salida"),
         ));
 
@@ -1336,18 +1310,15 @@ router.patch("/ventas/:id/anular", async (req, res) => {
       .update(turnos_pos)
       .set({ total_ventas: sql`total_ventas - ${Number(venta.total)}` })
       .where(eq(turnos_pos.id, venta.turno_id));
+    if(ventaAnulada){
+      const [tax]=await tx.select({impoconsumo:sum(items_venta_pos.impoconsumo_valor)}).from(items_venta_pos).where(eq(items_venta_pos.venta_id,venta.id));
+      await crearAsientoAnulacionVentaPOS(req.tenantId,venta,Number(tax?.impoconsumo??0),tx);
+    }
     return Boolean(ventaAnulada);
   });
 
-  if (anuladaAhora) {
-    try {
-      const [impuestosVenta] = await db.select({ impoconsumo: sum(items_venta_pos.impoconsumo_valor) })
-        .from(items_venta_pos).where(eq(items_venta_pos.venta_id, venta.id));
-      await crearAsientoAnulacionVentaPOS(req.tenantId, venta, Number(impuestosVenta?.impoconsumo ?? 0));
-    } catch (err) {
-      console.error("Error al crear reversa contable de venta POS anulada:", err);
-    }
-  }
+
+  }catch(err){return res.status(422).json({error:err instanceof Error?err.message:"No se pudo anular."});}
 
   res.json({ ok: true });
 });

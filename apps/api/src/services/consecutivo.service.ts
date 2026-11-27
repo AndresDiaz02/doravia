@@ -48,14 +48,11 @@ export async function siguienteConsecutivo(
       sql`SELECT pg_advisory_xact_lock(hashtext(${`${tabla}_${tenantId}`}))`,
     );
 
-    // Ahora leemos el máximo con seguridad: ningún otro proceso puede
-    // entrar aquí con el mismo (tabla, tenant) hasta que terminemos.
-    // Tabla y columna se validan contra una lista cerrada; el tenant se envía
-    // como parámetro para que nunca forme parte del texto SQL.
     const rows = await tx.execute(sql`
-      SELECT COALESCE(MAX(${sql.raw(campoConsecutivo)}), 0) + 1 AS siguiente
-      FROM ${sql.raw(tabla)}
-      WHERE tenant_id = ${tenantId}::uuid
+      INSERT INTO fin001_document_counters(tenant_id,entity,last_number)
+      SELECT ${tenantId}::uuid,${tabla},COALESCE(MAX(${sql.raw(campoConsecutivo)}),0)+1 FROM ${sql.raw(tabla)} WHERE tenant_id=${tenantId}::uuid
+      ON CONFLICT(tenant_id,entity) DO UPDATE SET last_number=fin001_document_counters.last_number+1
+      RETURNING last_number AS siguiente
     `);
 
     // postgres-js driver devuelve un array directamente (no { rows: [] })

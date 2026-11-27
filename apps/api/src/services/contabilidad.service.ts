@@ -1,3 +1,4 @@
+import {cents,amount} from "../lib/money.js";
 import { db, asientos_contables, lineas_asiento, cuentas_contables, periodos_contables, pagos_venta_pos } from "@workspace/db";
 import { eq, and, gte, lte, isNull, or, inArray, sql } from "drizzle-orm";
 import type { Factura, Gasto, VentaPOS, Fiado, AbonoFiado, GastoCajaPOS, DevolucionPOS, ConceptoGastoCaja, NominaPeriodo, NominaDetalle } from "@workspace/db";
@@ -9,22 +10,27 @@ import type { Factura, Gasto, VentaPOS, Fiado, AbonoFiado, GastoCajaPOS, Devoluc
  */
 type DbExecutor = Pick<typeof db, "select" | "insert" | "update" | "execute">;
 
-async function buscarAsientoAutomatico(
-  tenantId: string,
-  referenciaId: string,
-  origen: "factura" | "pago" | "nomina" | "ajuste",
-  executor: DbExecutor = db,
-) {
-  const [existente] = await executor
-    .select({ id: asientos_contables.id })
-    .from(asientos_contables)
-    .where(and(
-      eq(asientos_contables.tenant_id, tenantId),
-      eq(asientos_contables.referencia_id, referenciaId),
-      eq(asientos_contables.origen, origen),
-    ))
-    .limit(1);
-  return existente?.id ?? null;
+
+const ENTRY_SOURCES:Record<string,string>={factura:'facturas',gasto:'gastos',pago_factura:'facturas',pago_gasto:'gastos',venta_pos:'ventas_pos',anulacion_pos:'ventas_pos',fiado:'fiados',gasto_caja:'gastos_caja_pos',devolucion_pos:'devoluciones_pos',nomina:'nominas_periodo'};
+async function financialEntry(tenantId:string,event:string,id:string,tx:DbExecutor|undefined,operation:(tx:DbExecutor)=>Promise<string>):Promise<string>{
+ if(!tx)return db.transaction(runner=>financialEntry(tenantId,event,id,runner,operation));
+ await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${'fin001:entry:'+tenantId+':'+event+':'+id}))`);
+ const owned=event==='abono_fiado'?await tx.execute(sql`SELECT a.id FROM abonos_fiado a JOIN fiados f ON f.id=a.fiado_id WHERE a.id=${id}::uuid AND f.tenant_id=${tenantId}::uuid`):await tx.execute(sql`SELECT id FROM ${sql.identifier(ENTRY_SOURCES[event])} WHERE id=${id}::uuid AND tenant_id=${tenantId}::uuid`);
+ if(!owned.length)throw Error('La referencia financiera no pertenece a la empresa.');
+ const [existing]=await tx.select({id:asientos_contables.id}).from(asientos_contables).where(and(eq(asientos_contables.tenant_id,tenantId),eq(asientos_contables.source_type,event),eq(asientos_contables.referencia_id,id))).limit(1);
+ if(existing)return existing.id;
+ // Only unambiguous legacy references can be reused. Parent-fiado payment references require review.
+ if(['factura','gasto','venta_pos','nomina','fiado','gasto_caja','devolucion_pos','anulacion_pos'].includes(event)){
+  const origin=event==='gasto'?'compra':event==='nomina'?'nomina':event==='anulacion_pos'?'ajuste':'factura';
+  const rows=await tx.select({id:asientos_contables.id}).from(asientos_contables).where(and(eq(asientos_contables.tenant_id,tenantId),eq(asientos_contables.referencia_id,id),eq(asientos_contables.origen,origin),isNull(asientos_contables.source_type)));
+  if(rows.length>1)throw Error('Existen comprobantes históricos duplicados; requiere revisión.');
+  if(rows[0]){
+   const [balance]=await tx.execute(sql`SELECT count(*)::int n,coalesce(sum(debito),0)::text d,coalesce(sum(credito),0)::text c FROM lineas_asiento WHERE asiento_id=${rows[0].id}::uuid`);
+   if(Number(balance.n)<2||cents(String(balance.d))!==cents(String(balance.c))||cents(String(balance.d))<=0n)throw Error('El comprobante histórico está incompleto o desequilibrado; requiere revisión.');
+   return rows[0].id;
+  }
+ }
+ return operation(tx);
 }
 
 /**
@@ -37,6 +43,7 @@ export async function verificarPeriodoAbierto(
   executor: DbExecutor = db,
 ): Promise<void> {
   const fechaStr = typeof fecha === "string" ? fecha.slice(0, 10) : fecha.toISOString().slice(0, 10);
+  await executor.execute(sql`SELECT pg_advisory_xact_lock_shared(hashtext(${"fin001:periods:"+tenantId}))`);
 
   const [periodoCerrado] = await executor
     .select({ nombre: periodos_contables.nombre })
@@ -118,7 +125,7 @@ async function getCuenta(tenantId: string, codigo: string, executor: DbExecutor 
       )
     )
     .orderBy(cuentas_contables.tenant_id) // tenant-specific primero si existe
-    .limit(1);
+    .limit(1).for("share");
 
   if (!rows[0]) throw new Error(`Configuración contable incompleta: falta una cuenta PUC activa para ${codigo}.`);
   return rows[0];
@@ -171,15 +178,15 @@ export async function crearAsientoManual(
   const lineas = datos.lineas.map((linea) => ({
     cuenta_id: linea.cuenta_id,
     descripcion: linea.descripcion?.trim() || null,
-    debito: Number(linea.debito ?? 0),
-    credito: Number(linea.credito ?? 0),
+    debito: Number(amount(cents(linea.debito ?? 0))),
+    credito: Number(amount(cents(linea.credito ?? 0))),
   }));
   if (lineas.some((l) => !l.cuenta_id || !Number.isFinite(l.debito) || !Number.isFinite(l.credito) || l.debito < 0 || l.credito < 0 || (l.debito === 0 && l.credito === 0) || (l.debito > 0 && l.credito > 0))) {
     throw new Error("Cada línea debe tener una cuenta y un único valor en débito o crédito.");
   }
   const totalDebito = lineas.reduce((total, l) => total + l.debito, 0);
   const totalCredito = lineas.reduce((total, l) => total + l.credito, 0);
-  if (Math.abs(totalDebito - totalCredito) > 0.009) throw new Error("El total débito debe ser igual al total crédito.");
+  if (lineas.reduce((s,l)=>s+cents(l.debito)-cents(l.credito),0n)!==0n) throw new Error("El total débito debe ser igual al total crédito.");
 
   await verificarPeriodoCerrado(tenantId, fecha);
   const cuentas = await db.select().from(cuentas_contables).where(and(
@@ -190,14 +197,15 @@ export async function crearAsientoManual(
   if (cuentas.length !== new Set(lineas.map((l) => l.cuenta_id)).size) throw new Error("Una o más cuentas no existen, no pertenecen a la empresa o están inactivas.");
   if (cuentas.some((cuenta) => cuenta.nivel < 3)) throw new Error("Selecciona cuentas auxiliares o de detalle para registrar movimientos.");
 
-  const numero = await siguienteNumeroAsiento(tenantId, Number(fecha.slice(0, 4)));
   return db.transaction(async (tx) => {
+    await verificarPeriodoAbierto(tenantId,fecha,tx);
+    const numero=await siguienteNumeroAsiento(tenantId,Number(fecha.slice(0,4)),tx);
     const [asiento] = await tx.insert(asientos_contables).values({
       tenant_id: tenantId,
       numero,
       fecha,
       descripcion: `Ajuste manual: ${datos.descripcion.trim()}`.slice(0, 300),
-      origen: "manual",
+      origen: "manual", integrity_version:1,
     }).returning();
     await tx.insert(lineas_asiento).values(lineas.map((linea) => ({
       asiento_id: asiento.id,
@@ -211,25 +219,28 @@ export async function crearAsientoManual(
 }
 
 /** Registra el pago de una cuenta por pagar ya causada contra caja o bancos. */
-export async function crearAsientoPagoProveedor(tenantId: string, gasto: Gasto, fecha: string, medio = "banco"): Promise<string> {
-  await verificarPeriodoCerrado(tenantId, fecha);
+export async function crearAsientoPagoProveedor(tenantId: string,gasto: Gasto,fecha: string,medio = "banco",tx?: DbExecutor):Promise<string>{
+ return financialEntry(tenantId,'pago_gasto',gasto.id,tx,async runner=>{
+  await verificarPeriodoCerrado(tenantId, fecha, runner);
   if (!gasto.proveedor_id) throw new Error("Solo los gastos asociados a un proveedor pueden pagarse como cuenta por pagar.");
   const cuentaPagoCodigo = medio === "efectivo" ? CODIGOS.CAJA : CODIGOS.BANCOS;
   const [proveedoresCuenta, cuentaPago] = await Promise.all([
-    getCuenta(tenantId, CODIGOS.PROVEEDORES),
-    getCuenta(tenantId, cuentaPagoCodigo),
+    getCuenta(tenantId, CODIGOS.PROVEEDORES, runner),
+    getCuenta(tenantId, cuentaPagoCodigo, runner),
   ]);
-  const numero = await siguienteNumeroAsiento(tenantId, Number(fecha.slice(0, 4)));
-  const [asiento] = await db.insert(asientos_contables).values({
-    tenant_id: tenantId, numero, fecha,
+  const numero = await siguienteNumeroAsiento(tenantId, Number(fecha.slice(0, 4)), runner);
+  const [asiento] = await runner.insert(asientos_contables).values({
+    tenant_id: tenantId, integrity_version:1, source_type:"pago_gasto", numero, fecha,
     descripcion: `Pago a proveedor: ${gasto.descripcion}`.slice(0, 300),
     origen: "pago", referencia_id: gasto.id,
   }).returning();
-  await db.insert(lineas_asiento).values([
+  await runner.insert(lineas_asiento).values([
     { asiento_id: asiento.id, cuenta_id: proveedoresCuenta.id, descripcion: "Cancelación cuenta por pagar", debito: String(gasto.total), credito: "0" },
     { asiento_id: asiento.id, cuenta_id: cuentaPago.id, descripcion: medio === "efectivo" ? "Pago desde caja" : "Pago desde bancos", debito: "0", credito: String(gasto.total) },
   ]);
   return asiento.id;
+
+ });
 }
 
 /**
@@ -243,36 +254,30 @@ export async function crearAsientoPagoProveedor(tenantId: string, gasto: Gasto, 
  *
  * Devuelve el id del asiento creado.
  */
-export async function crearAsientoFactura(
-  tenantId: string,
-  factura: Factura,
-  ingresosCodigo: "4135" | "4175" = "4135",
-  impoconsumoTotal = 0,
-): Promise<string> {
-  const existente = await buscarAsientoAutomatico(tenantId, factura.id, "factura");
-  if (existente) return existente;
+export async function crearAsientoFactura(tenantId: string,factura: Factura,ingresosCodigo: "4135" | "4175" = "4135",impoconsumoTotal = 0,tx?: DbExecutor):Promise<string>{
+ return financialEntry(tenantId,'factura',factura.id,tx,async runner=>{
 
   const fecha = new Date(factura.fecha_emision);
-  const numero = await siguienteNumeroAsiento(tenantId, fecha.getFullYear());
+  const numero = await siguienteNumeroAsiento(tenantId, fecha.getFullYear(), runner);
 
   const cuentasCodigos: string[] = [CODIGOS.CLIENTES, ingresosCodigo, CODIGOS.IVA_POR_PAGAR];
   if (impoconsumoTotal > 0) cuentasCodigos.push(CODIGOS.IMPOCONSUMO_POR_PAGAR);
 
   const [cClientes, cIngresos, cIva, cImpoconsumo] = await Promise.all([
-    getCuenta(tenantId, CODIGOS.CLIENTES),
-    getCuenta(tenantId, ingresosCodigo),
-    getCuenta(tenantId, CODIGOS.IVA_POR_PAGAR),
-    impoconsumoTotal > 0 ? getCuenta(tenantId, CODIGOS.IMPOCONSUMO_POR_PAGAR) : Promise.resolve(null),
+    getCuenta(tenantId, CODIGOS.CLIENTES, runner),
+    getCuenta(tenantId, ingresosCodigo, runner),
+    getCuenta(tenantId, CODIGOS.IVA_POR_PAGAR, runner),
+    impoconsumoTotal > 0 ? getCuenta(tenantId, CODIGOS.IMPOCONSUMO_POR_PAGAR, runner) : Promise.resolve(null),
   ]);
 
   const total = Number(factura.total);
   const subtotal = Number(factura.subtotal) - Number(factura.descuento_total);
   const iva = Number(factura.iva_total);
 
-  const [asiento] = await db
+  const [asiento] = await runner
     .insert(asientos_contables)
     .values({
-      tenant_id: tenantId,
+      tenant_id: tenantId, integrity_version:1, source_type:'factura',
       numero,
       fecha: fecha.toISOString().split("T")[0],
       descripcion: `Factura de venta ${factura.numero}`,
@@ -306,17 +311,20 @@ export async function crearAsientoFactura(
     });
   }
 
-  await db.insert(lineas_asiento).values(lineas);
+  await runner.insert(lineas_asiento).values(lineas);
 
   return asiento.id;
+
+ });
 }
 
 /**
  * Verifica si una fecha cae dentro de un período cerrado.
  * Lanza error 422 si está bloqueado.
  */
-export async function verificarPeriodoCerrado(tenantId: string, fechaStr: string) {
-  const cerrados = await db
+export async function verificarPeriodoCerrado(tenantId: string, fechaStr: string, executor:DbExecutor=db) {
+  await verificarPeriodoAbierto(tenantId,fechaStr,executor);
+  const cerrados = await executor
     .select()
     .from(periodos_contables)
     .where(
@@ -343,11 +351,12 @@ export async function verificarPeriodoCerrado(tenantId: string, fechaStr: string
  *   Crédito: 2205 Proveedores nacionales     = total (si tiene proveedor)
  *   Crédito: 1110 Bancos                     = total (si no tiene proveedor)
  */
-export async function crearAsientoGasto(tenantId: string, gasto: Gasto): Promise<string> {
+export async function crearAsientoGasto(tenantId: string,gasto: Gasto,tx?: DbExecutor):Promise<string>{
+ return financialEntry(tenantId,'gasto',gasto.id,tx,async runner=>{
   const fecha = gasto.fecha; // date string "YYYY-MM-DD"
-  await verificarPeriodoCerrado(tenantId, fecha);
+  await verificarPeriodoCerrado(tenantId, fecha, runner);
 
-  const numero = await siguienteNumeroAsiento(tenantId, new Date(fecha).getFullYear());
+  const numero = await siguienteNumeroAsiento(tenantId, new Date(fecha).getFullYear(), runner);
   const codigoGasto = CATEGORIA_A_PUC[gasto.categoria] ?? "5195";
 
   const cuentaCodigos = [codigoGasto, CODIGOS.IVA_POR_PAGAR, gasto.proveedor_id ? CODIGOS.PROVEEDORES : CODIGOS.BANCOS];
@@ -355,7 +364,7 @@ export async function crearAsientoGasto(tenantId: string, gasto: Gasto): Promise
 
   const cuentasMap: Record<string, string> = {};
   await Promise.all(cuentasUnicas.map(async (cod) => {
-    const c = await getCuenta(tenantId, cod);
+    const c = await getCuenta(tenantId, cod, runner);
     cuentasMap[cod] = c.id;
   }));
 
@@ -363,10 +372,10 @@ export async function crearAsientoGasto(tenantId: string, gasto: Gasto): Promise
   const iva = Number(gasto.iva);
   const total = Number(gasto.total);
 
-  const [asiento] = await db
+  const [asiento] = await runner
     .insert(asientos_contables)
     .values({
-      tenant_id: tenantId,
+      tenant_id: tenantId, integrity_version:1, source_type:'gasto',
       numero,
       fecha,
       descripcion: `Gasto: ${gasto.descripcion}`,
@@ -398,8 +407,10 @@ export async function crearAsientoGasto(tenantId: string, gasto: Gasto): Promise
     credito: String(total),
   });
 
-  await db.insert(lineas_asiento).values(lineas);
+  await runner.insert(lineas_asiento).values(lineas);
   return asiento.id;
+
+ });
 }
 
 /**
@@ -411,15 +422,9 @@ export async function crearAsientoGasto(tenantId: string, gasto: Gasto): Promise
  *   Crédito: 2408 IVA por pagar        = iva_total (si > 0)
  *   Crédito: 2410 Impoconsumo por pagar = impoconsumoTotal (si > 0)
  */
-export async function crearAsientoVentaPOS(
-  tenantId: string,
-  venta: VentaPOS,
-  impoconsumoTotal = 0,
-  tx?: DbExecutor,
-): Promise<string> {
-  const runner = tx ?? db;
-  const existente = await buscarAsientoAutomatico(tenantId, venta.id, "factura", runner);
-  if (existente) return existente;
+export async function crearAsientoVentaPOS(tenantId: string,venta: VentaPOS,impoconsumoTotal = 0,tx?: DbExecutor):Promise<string>{
+ return financialEntry(tenantId,'venta_pos',venta.id,tx,async runner=>{
+
 
   const fecha = venta.created_at.toISOString().split("T")[0];
   await verificarPeriodoAbierto(tenantId, fecha, runner);
@@ -443,7 +448,7 @@ export async function crearAsientoVentaPOS(
   ]);
 
   const total    = Number(venta.total);
-  const subtotal = Number(venta.subtotal) - Number(venta.descuento_total);
+  const subtotal = Number(venta.subtotal);
   const iva      = Number(venta.iva_total);
   const totalPagos = pagos.reduce((acumulado, pago) => acumulado + pago.monto, 0);
   if (Math.abs(totalPagos - total) > 0.01) {
@@ -454,7 +459,7 @@ export async function crearAsientoVentaPOS(
   const [asiento] = await runner
     .insert(asientos_contables)
     .values({
-      tenant_id: tenantId,
+      tenant_id: tenantId, integrity_version:1, source_type:'venta_pos',
       numero,
       fecha,
       descripcion: `Venta POS ${venta.numero}`,
@@ -505,21 +510,18 @@ export async function crearAsientoVentaPOS(
 
   await runner.insert(lineas_asiento).values(lineas);
   return asiento.id;
+
+ });
 }
 
 /** Revierte completamente el comprobante de una venta POS anulada. */
-export async function crearAsientoAnulacionVentaPOS(
-  tenantId: string,
-  venta: VentaPOS,
-  impoconsumoTotal = 0,
-): Promise<string> {
-  const existente = await buscarAsientoAutomatico(tenantId, venta.id, "ajuste");
-  if (existente) return existente;
+export async function crearAsientoAnulacionVentaPOS(tenantId: string,venta: VentaPOS,impoconsumoTotal = 0,tx?: DbExecutor):Promise<string>{
+ return financialEntry(tenantId,'anulacion_pos',venta.id,tx,async runner=>{
 
   const fecha = new Date().toISOString().slice(0, 10);
-  await verificarPeriodoCerrado(tenantId, fecha);
-  const numero = await siguienteNumeroAsiento(tenantId, new Date(fecha).getFullYear());
-  const pagosRegistrados = await db
+  await verificarPeriodoCerrado(tenantId, fecha, runner);
+  const numero = await siguienteNumeroAsiento(tenantId, new Date(fecha).getFullYear(), runner);
+  const pagosRegistrados = await runner
     .select({ metodo_pago: pagos_venta_pos.metodo_pago, monto: pagos_venta_pos.monto })
     .from(pagos_venta_pos)
     .where(eq(pagos_venta_pos.venta_id, venta.id));
@@ -528,22 +530,22 @@ export async function crearAsientoAnulacionVentaPOS(
     : [{ metodo_pago: venta.metodo_pago, monto: Number(venta.total) }];
   const codigosPago = [...new Set(pagos.map((p) => METODO_PAGO_A_CUENTA[p.metodo_pago] ?? CODIGOS.CAJA))];
   const [cIngresos, cIva, cImpoconsumo, cuentasPago] = await Promise.all([
-    getCuenta(tenantId, CODIGOS.INGRESOS_COMERCIO),
-    getCuenta(tenantId, CODIGOS.IVA_POR_PAGAR),
-    impoconsumoTotal > 0 ? getCuenta(tenantId, CODIGOS.IMPOCONSUMO_POR_PAGAR) : Promise.resolve(null),
-    Promise.all(codigosPago.map((codigo) => getCuenta(tenantId, codigo))),
+    getCuenta(tenantId, CODIGOS.INGRESOS_COMERCIO, runner),
+    getCuenta(tenantId, CODIGOS.IVA_POR_PAGAR, runner),
+    impoconsumoTotal > 0 ? getCuenta(tenantId, CODIGOS.IMPOCONSUMO_POR_PAGAR, runner) : Promise.resolve(null),
+    Promise.all(codigosPago.map((codigo) => getCuenta(tenantId, codigo, runner))),
   ]);
 
   const total = Number(venta.total);
-  const subtotal = Number(venta.subtotal) - Number(venta.descuento_total);
+  const subtotal = Number(venta.subtotal);
   const iva = Number(venta.iva_total);
   const totalPagos = pagos.reduce((acumulado, pago) => acumulado + pago.monto, 0);
   if (Math.abs(totalPagos - total) > 0.01) {
     throw new Error(`Los pagos registrados para ${venta.numero} no coinciden con el total de la venta.`);
   }
   const cuentaPorCodigo = new Map(codigosPago.map((codigo, index) => [codigo, cuentasPago[index]]));
-  const [asiento] = await db.insert(asientos_contables).values({
-    tenant_id: tenantId,
+  const [asiento] = await runner.insert(asientos_contables).values({
+    tenant_id: tenantId, integrity_version:1, source_type:'anulacion_pos',
     numero,
     fecha,
     descripcion: `Anulación venta POS ${venta.numero}`,
@@ -560,8 +562,10 @@ export async function crearAsientoAnulacionVentaPOS(
   ];
   if (iva > 0) lineas.push({ asiento_id: asiento.id, cuenta_id: cIva.id, descripcion: "Reversa IVA venta POS", debito: String(iva), credito: "0" });
   if (impoconsumoTotal > 0 && cImpoconsumo) lineas.push({ asiento_id: asiento.id, cuenta_id: cImpoconsumo.id, descripcion: "Reversa Impoconsumo venta POS", debito: String(impoconsumoTotal), credito: "0" });
-  await db.insert(lineas_asiento).values(lineas);
+  await runner.insert(lineas_asiento).values(lineas);
   return asiento.id;
+
+ });
 }
 
 /**
@@ -570,26 +574,23 @@ export async function crearAsientoAnulacionVentaPOS(
  *   Crédito: 4135 Ingresos comercio    = total - iva
  *   Crédito: 2408 IVA por pagar        = iva (si > 0)
  */
-export async function crearAsientoFiado(
-  tenantId: string,
-  fiado: Fiado,
-  ivaTotal = 0,
-): Promise<string> {
+export async function crearAsientoFiado(tenantId: string,fiado: Fiado,ivaTotal = 0,tx?: DbExecutor):Promise<string>{
+ return financialEntry(tenantId,'fiado',fiado.id,tx,async runner=>{
   const fecha = fiado.created_at.toISOString().split("T")[0];
-  await verificarPeriodoCerrado(tenantId, fecha);
+  await verificarPeriodoCerrado(tenantId, fecha, runner);
 
-  const numero = await siguienteNumeroAsiento(tenantId, fiado.created_at.getFullYear());
+  const numero = await siguienteNumeroAsiento(tenantId, fiado.created_at.getFullYear(), runner);
   const total = Number(fiado.monto_total);
   const subtotal = total - ivaTotal;
 
   const [cClientes, cIngresos, cIva] = await Promise.all([
-    getCuenta(tenantId, CODIGOS.CLIENTES),
-    getCuenta(tenantId, CODIGOS.INGRESOS_COMERCIO),
-    getCuenta(tenantId, CODIGOS.IVA_POR_PAGAR),
+    getCuenta(tenantId, CODIGOS.CLIENTES, runner),
+    getCuenta(tenantId, CODIGOS.INGRESOS_COMERCIO, runner),
+    getCuenta(tenantId, CODIGOS.IVA_POR_PAGAR, runner),
   ]);
 
-  const [asiento] = await db.insert(asientos_contables).values({
-    tenant_id: tenantId,
+  const [asiento] = await runner.insert(asientos_contables).values({
+    tenant_id: tenantId, integrity_version:1, source_type:'fiado',
     numero,
     fecha,
     descripcion: `Fiado — ${fiado.nombre_cliente}`,
@@ -604,8 +605,10 @@ export async function crearAsientoFiado(
   if (ivaTotal > 0) {
     lineas.push({ asiento_id: asiento.id, cuenta_id: cIva.id, descripcion: "IVA fiado POS", debito: "0", credito: String(ivaTotal) });
   }
-  await db.insert(lineas_asiento).values(lineas);
+  await runner.insert(lineas_asiento).values(lineas);
   return asiento.id;
+
+ });
 }
 
 /**
@@ -613,37 +616,36 @@ export async function crearAsientoFiado(
  *   Débito:  1105 Caja / 1110 Bancos   = monto abono
  *   Crédito: 1305 Clientes nacionales  = monto abono
  */
-export async function crearAsientoAbonoFiado(
-  tenantId: string,
-  abono: AbonoFiado,
-  nombreCliente: string,
-): Promise<string> {
+export async function crearAsientoAbonoFiado(tenantId: string,abono: AbonoFiado,nombreCliente: string,tx?: DbExecutor):Promise<string>{
+ return financialEntry(tenantId,'abono_fiado',abono.id,tx,async runner=>{
   const fecha = abono.created_at.toISOString().split("T")[0];
-  await verificarPeriodoCerrado(tenantId, fecha);
+  await verificarPeriodoCerrado(tenantId, fecha, runner);
 
-  const numero = await siguienteNumeroAsiento(tenantId, abono.created_at.getFullYear());
+  const numero = await siguienteNumeroAsiento(tenantId, abono.created_at.getFullYear(), runner);
   const codigoCaja = METODO_PAGO_A_CUENTA[abono.metodo_pago] ?? "1105";
 
   const [cCaja, cClientes] = await Promise.all([
-    getCuenta(tenantId, codigoCaja),
-    getCuenta(tenantId, CODIGOS.CLIENTES),
+    getCuenta(tenantId, codigoCaja, runner),
+    getCuenta(tenantId, CODIGOS.CLIENTES, runner),
   ]);
 
-  const [asiento] = await db.insert(asientos_contables).values({
-    tenant_id: tenantId,
+  const [asiento] = await runner.insert(asientos_contables).values({
+    tenant_id: tenantId, integrity_version:1, source_type:'abono_fiado',
     numero,
     fecha,
     descripcion: `Abono fiado — ${nombreCliente}`,
     origen: "pago",
-    referencia_id: abono.fiado_id,
+    referencia_id: abono.id,
   }).returning();
 
-  await db.insert(lineas_asiento).values([
+  await runner.insert(lineas_asiento).values([
     { asiento_id: asiento.id, cuenta_id: cCaja.id, descripcion: `Abono recibido (${abono.metodo_pago})`, debito: String(abono.monto), credito: "0" },
     { asiento_id: asiento.id, cuenta_id: cClientes.id, descripcion: `Cancelación fiado ${nombreCliente}`, debito: "0", credito: String(abono.monto) },
   ]);
 
   return asiento.id;
+
+ });
 }
 
 /**
@@ -696,23 +698,21 @@ export async function getMayorCuenta(tenantId: string, cuentaCodigo: string) {
  *   Débito:  5195 Gastos varios (o PUC del concepto)  = monto
  *   Crédito: 1105 Caja general                        = monto
  */
-export async function crearAsientoGastoCaja(
-  tenantId: string,
-  gasto: GastoCajaPOS,
-): Promise<string> {
+export async function crearAsientoGastoCaja(tenantId: string,gasto: GastoCajaPOS,tx?: DbExecutor):Promise<string>{
+ return financialEntry(tenantId,'gasto_caja',gasto.id,tx,async runner=>{
   const fecha = gasto.created_at.toISOString().split("T")[0];
-  const numero = await siguienteNumeroAsiento(tenantId, gasto.created_at.getFullYear());
+  const numero = await siguienteNumeroAsiento(tenantId, gasto.created_at.getFullYear(), runner);
   const codigoGasto = CONCEPTO_CAJA_A_PUC[gasto.concepto] ?? "5195";
 
   const [cGasto, cCaja] = await Promise.all([
-    getCuenta(tenantId, codigoGasto),
-    getCuenta(tenantId, CODIGOS.CAJA),
+    getCuenta(tenantId, codigoGasto, runner),
+    getCuenta(tenantId, CODIGOS.CAJA, runner),
   ]);
 
-  const [asiento] = await db
+  const [asiento] = await runner
     .insert(asientos_contables)
     .values({
-      tenant_id: tenantId,
+      tenant_id: tenantId, integrity_version:1, source_type:'gasto_caja',
       numero,
       fecha,
       descripcion: `Gasto caja ${gasto.concepto}${gasto.descripcion ? ` — ${gasto.descripcion}` : ""}`,
@@ -721,12 +721,14 @@ export async function crearAsientoGastoCaja(
     })
     .returning();
 
-  await db.insert(lineas_asiento).values([
+  await runner.insert(lineas_asiento).values([
     { asiento_id: asiento.id, cuenta_id: cGasto.id, descripcion: gasto.descripcion ?? gasto.concepto, debito: String(gasto.monto), credito: "0" },
     { asiento_id: asiento.id, cuenta_id: cCaja.id,  descripcion: "Salida caja chica POS", debito: "0", credito: String(gasto.monto) },
   ]);
 
   return asiento.id;
+
+ });
 }
 
 /**
@@ -734,23 +736,21 @@ export async function crearAsientoGastoCaja(
  *   Débito:  4135 Ingresos comercio   = monto_devuelto (reversa del ingreso)
  *   Crédito: 1105 Caja / 1110 Bancos  = monto_devuelto (según método)
  */
-export async function crearAsientoDevolucionPOS(
-  tenantId: string,
-  devolucion: DevolucionPOS,
-): Promise<string> {
+export async function crearAsientoDevolucionPOS(tenantId: string,devolucion: DevolucionPOS,tx?: DbExecutor):Promise<string>{
+ return financialEntry(tenantId,'devolucion_pos',devolucion.id,tx,async runner=>{
   const fecha = devolucion.created_at.toISOString().split("T")[0];
-  const numero = await siguienteNumeroAsiento(tenantId, devolucion.created_at.getFullYear());
+  const numero = await siguienteNumeroAsiento(tenantId, devolucion.created_at.getFullYear(), runner);
   const codigoContraparte = METODO_PAGO_A_CUENTA[devolucion.metodo_devolucion] ?? CODIGOS.CAJA;
 
   const [cIngresos, cCaja] = await Promise.all([
-    getCuenta(tenantId, CODIGOS.INGRESOS_COMERCIO),
-    getCuenta(tenantId, codigoContraparte),
+    getCuenta(tenantId, CODIGOS.INGRESOS_COMERCIO, runner),
+    getCuenta(tenantId, codigoContraparte, runner),
   ]);
 
-  const [asiento] = await db
+  const [asiento] = await runner
     .insert(asientos_contables)
     .values({
-      tenant_id: tenantId,
+      tenant_id: tenantId, integrity_version:1, source_type:'devolucion_pos',
       numero,
       fecha,
       descripcion: `Devolución POS${devolucion.motivo ? ` — ${devolucion.motivo}` : ""}`,
@@ -759,12 +759,14 @@ export async function crearAsientoDevolucionPOS(
     })
     .returning();
 
-  await db.insert(lineas_asiento).values([
+  await runner.insert(lineas_asiento).values([
     { asiento_id: asiento.id, cuenta_id: cIngresos.id, descripcion: "Reversa ingreso — devolución POS", debito: String(devolucion.monto_devuelto), credito: "0" },
     { asiento_id: asiento.id, cuenta_id: cCaja.id,     descripcion: `Devolución en ${devolucion.metodo_devolucion}`, debito: "0", credito: String(devolucion.monto_devuelto) },
   ]);
 
   return asiento.id;
+
+ });
 }
 
 /**
@@ -780,20 +782,17 @@ export async function crearAsientoDevolucionPOS(
  * Balancea por construcción: neto_pagar_i = devengado_i - deducciones_totales_i, así que
  * Σneto + Σdeducciones = Σdevengado, y sumando aportes a ambos lados el asiento cuadra.
  */
-export async function crearAsientoNomina(
-  tenantId: string,
-  periodo: NominaPeriodo,
-  detalles: NominaDetalle[],
-): Promise<string> {
+export async function crearAsientoNomina(tenantId: string,periodo: NominaPeriodo,detalles: NominaDetalle[],tx?: DbExecutor):Promise<string>{
+ return financialEntry(tenantId,'nomina',periodo.id,tx,async runner=>{
   const fecha = new Date().toISOString().split("T")[0];
-  await verificarPeriodoCerrado(tenantId, fecha);
+  await verificarPeriodoCerrado(tenantId, fecha, runner);
 
-  const numero = await siguienteNumeroAsiento(tenantId, new Date(fecha).getFullYear());
+  const numero = await siguienteNumeroAsiento(tenantId, new Date(fecha).getFullYear(), runner);
 
   const [cGastos, cBancos, cAportes] = await Promise.all([
-    getCuenta(tenantId, CODIGOS.GASTOS_PERSONAL),
-    getCuenta(tenantId, CODIGOS.BANCOS),
-    getCuenta(tenantId, CODIGOS.APORTES_NOMINA_POR_PAGAR),
+    getCuenta(tenantId, CODIGOS.GASTOS_PERSONAL, runner),
+    getCuenta(tenantId, CODIGOS.BANCOS, runner),
+    getCuenta(tenantId, CODIGOS.APORTES_NOMINA_POR_PAGAR, runner),
   ]);
 
   let totalDevengado = 0;
@@ -819,10 +818,10 @@ export async function crearAsientoNomina(
     ? `${periodo.mes}/${periodo.ano} quincena ${periodo.quincena}`
     : `${periodo.mes}/${periodo.ano} mensual`;
 
-  const [asiento] = await db
+  const [asiento] = await runner
     .insert(asientos_contables)
     .values({
-      tenant_id: tenantId,
+      tenant_id: tenantId, integrity_version:1, source_type:'nomina',
       numero,
       fecha,
       descripcion: `Nómina ${periodoLabel} — ${detalles.length} empleado(s)`,
@@ -831,15 +830,51 @@ export async function crearAsientoNomina(
     })
     .returning();
 
-  await db.insert(lineas_asiento).values([
+  await runner.insert(lineas_asiento).values([
     { asiento_id: asiento.id, cuenta_id: cGastos.id, descripcion: "Gastos de personal — nómina", debito: String(totalGasto), credito: "0" },
     { asiento_id: asiento.id, cuenta_id: cBancos.id, descripcion: "Pago neto nómina", debito: "0", credito: String(totalNeto) },
     { asiento_id: asiento.id, cuenta_id: cAportes.id, descripcion: "Retenciones y aportes de nómina por pagar", debito: "0", credito: String(totalCreditoAportes) },
   ]);
 
   return asiento.id;
+
+ });
 }
 
 function round2(v: number): number {
   return Math.round(v * 100) / 100;
+}
+
+/** Compensating entry; never edits the original or reopens its period. */
+export async function revertirAsiento(tenantId:string,originalId:string,fecha:string,motivo:string){
+ if(!motivo.trim())throw Error("El motivo de reversión es obligatorio.");
+ return db.transaction(async tx=>{
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`fin001:reversal:${tenantId}:${originalId}`}))`);
+  const [original]=await tx.select().from(asientos_contables).where(and(eq(asientos_contables.id,originalId),eq(asientos_contables.tenant_id,tenantId))).for("update");
+  if(!original)throw Error("Asiento no encontrado en la empresa vigente.");
+  if(original.reverses_id)throw Error("Revertir una reversión requiere revisión contable.");
+  const [existing]=await tx.select().from(asientos_contables).where(and(eq(asientos_contables.tenant_id,tenantId),eq(asientos_contables.reverses_id,originalId)));
+  if(existing)return existing.id;
+  await verificarPeriodoAbierto(tenantId,fecha,tx);
+  const lines=await tx.select().from(lineas_asiento).where(eq(lineas_asiento.asiento_id,originalId));
+  if(lines.length<2||lines.reduce((s,l)=>s+cents(l.debito)-cents(l.credito),0n)!==0n)throw Error("Asiento histórico incompleto o desequilibrado; no se puede inferir su reversión.");
+  const numero=await siguienteNumeroAsiento(tenantId,Number(fecha.slice(0,4)),tx);
+  const [entry]=await tx.insert(asientos_contables).values({tenant_id:tenantId,numero,fecha,descripcion:`Reversión ${original.numero}: ${motivo}`.slice(0,300),origen:"ajuste",referencia_id:originalId,source_type:"reversion",reverses_id:originalId,integrity_version:1}).returning();
+  await tx.insert(lineas_asiento).values(lines.map(l=>({asiento_id:entry.id,cuenta_id:l.cuenta_id,centro_costo_id:l.centro_costo_id,descripcion:l.descripcion,debito:l.credito,credito:l.debito})));
+  return entry.id;
+ });
+}
+
+/** Full settlement only, using a medium explicitly selected by the operator.
+ * Withholdings/partial allocations require an approved accounting policy. */
+export async function crearAsientoPagoFactura(tenantId:string,factura:Factura,medio:"efectivo"|"banco",fecha:string,tx?:DbExecutor){
+ return financialEntry(tenantId,"pago_factura",factura.id,tx,async runner=>{
+  if(!factura.asiento_id||Number(factura.total_retenciones)>0)throw Error("La causación o las retenciones requieren revisión antes de registrar el recibo.");
+  await verificarPeriodoAbierto(tenantId,fecha,runner);
+  const [cash,clients]=await Promise.all([getCuenta(tenantId,medio==="efectivo"?"1105":"1110",runner),getCuenta(tenantId,"1305",runner)]);
+  const numero=await siguienteNumeroAsiento(tenantId,Number(fecha.slice(0,4)),runner);
+  const [entry]=await runner.insert(asientos_contables).values({tenant_id:tenantId,numero,fecha,descripcion:`Recibo factura ${factura.numero}`,origen:"pago",referencia_id:factura.id,source_type:"pago_factura",integrity_version:1}).returning();
+  await runner.insert(lineas_asiento).values([{asiento_id:entry.id,cuenta_id:cash.id,debito:factura.total,credito:"0"},{asiento_id:entry.id,cuenta_id:clients.id,debito:"0",credito:factura.total}]);
+  return entry.id;
+ });
 }

@@ -19,7 +19,7 @@ export const movimientos_inventario = pgTable("movimientos_inventario", {
   tipo: varchar("tipo", { length: 20 }).$type<TipoMovimiento>().notNull(),
   cantidad: numeric("cantidad", { precision: 10, scale: 4 }).notNull(),
   costo_unitario: numeric("costo_unitario", { precision: 14, scale: 4 }),
-  referencia_tipo: varchar("referencia_tipo", { length: 20 }), // "factura" | "compra" | "ajuste_manual"
+  referencia_tipo: varchar("referencia_tipo", { length: 20 }), // "venta_pos" | "fiado" | "factura" | "compra" | "ajuste_manual"
   referencia_id: uuid("referencia_id"),
   observaciones: varchar("observaciones", { length: 300 }),
   created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

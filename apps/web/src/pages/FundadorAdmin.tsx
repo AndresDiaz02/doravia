@@ -1,3 +1,4 @@
+import CommercialSimulator from "../components/CommercialSimulator";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   AlertTriangle, Clock, Plus, Trash2, CheckCircle,
@@ -203,6 +204,7 @@ export default function FundadorAdmin() {
 
   return (
     <div className="p-6 space-y-8">
+      <CommercialSimulator/>
 
       {/* ── Sección 1: Revenue ── */}
       <section>

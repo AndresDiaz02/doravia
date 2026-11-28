@@ -1,3 +1,4 @@
+import commercialCatalogRouter from "./routes/commercial-catalog.js";
 import {isSubscriptionLimitError} from "./lib/subscription-errors.js";
 import * as Sentry from "@sentry/node";
 
@@ -201,6 +202,7 @@ app.get("/health", async (_req, res) => {
 app.use("/api/auth/login", loginRateLimit);
 app.use("/api/auth/register", registerRateLimit);
 app.use("/api/auth/register-fundador", founderRegistrationRateLimit);
+app.use("/api/catalog",commercialCatalogRouter);
 app.use("/api/auth", authRouter);
 app.use("/api/propuestas", salesPropuestasRouter);
 app.use("/api/asistente-publico", asistentePublicoRouter);

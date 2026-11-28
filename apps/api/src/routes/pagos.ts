@@ -7,6 +7,8 @@ import { authenticate } from "../middleware/auth.js";
 import { activarSuscripcionProducto } from "../services/product-subscription.service.js";
 
 const router = Router();
+// Legacy Wompi cannot activate subscriptions outside PAY-002. Preserve historical data.
+router.use((_req,res)=>res.status(410).json({error:"Circuito Wompi retirado para nuevas operaciones. Contacta a soporte.",code:"COM002_LEGACY_PAYMENT_BLOCKED"}));
 
 const WOMPI_PUB_KEY = process.env.WOMPI_PUB_KEY ?? "";
 const WOMPI_PRV_KEY = process.env.WOMPI_PRV_KEY ?? "";

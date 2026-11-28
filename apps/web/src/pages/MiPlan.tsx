@@ -228,7 +228,7 @@ export default function MiPlan() {
               Llevas el {Math.round(porcentajeUso!)}% del límite anual.{" "}
               {esProductoERP
                 ? "Considera actualizar tu plan."
-                : "Considera actualizar a un plan con documentos ilimitados."}
+                : "Los cupos de nuevas contrataciones requieren validación comercial; se conserva tu contrato vigente."}
             </p>
           )}
         </Card>

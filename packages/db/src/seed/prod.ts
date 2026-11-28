@@ -1,3 +1,4 @@
+import {seedCommercialPlans} from "./commercial-plans.js";
 /**
  * Seed de producción — datos estructurales (planes + PUC base + hub de contadores).
  * Seguro para correr en cualquier despliegue administrado.
@@ -10,25 +11,7 @@ import { PLAN_SEEDS } from "./plans.js";
 import { PUC_BASE } from "./cuentas_puc.js";
 
 async function seedProd() {
-  console.log("Sembrando planes...");
-  await db
-    .insert(plans)
-    .values(PLAN_SEEDS)
-    .onConflictDoUpdate({
-      target: plans.slug,
-      set: {
-        nombre:            sql`excluded.nombre`,
-        max_usuarios:      sql`excluded.max_usuarios`,
-        max_bodegas:       sql`excluded.max_bodegas`,
-        max_facturas_mes:  sql`excluded.max_facturas_mes`,
-        max_facturas_ano:  sql`excluded.max_facturas_ano`,
-        max_ia_docs_mes:   sql`excluded.max_ia_docs_mes`,
-        accounting_level:  sql`excluded.accounting_level`,
-        features:          sql`excluded.features`,
-        precio_anual_cop:  sql`excluded.precio_anual_cop`,
-      },
-    });
-  console.log("✓ Planes:", PLAN_SEEDS.map((p) => p.slug).join(", "));
+  await seedCommercialPlans();
 
   console.log("Sembrando PUC base...");
   await db

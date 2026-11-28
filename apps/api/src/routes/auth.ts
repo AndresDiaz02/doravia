@@ -1,3 +1,4 @@
+import {commercialOffer} from "@workspace/shared";
 import {subscriptionPolicy} from "../lib/subscription-policy.js";
 import { Router } from "express";
 import { db, users, tenants, plans, pending_registrations, password_reset_tokens, bold_payments, contador_registrations } from "@workspace/db";
@@ -23,6 +24,7 @@ import { hashRegistrationSecret } from "../services/registration-payment.service
 import { resolverMontoBold, type CicloPago } from "../lib/bold-monto.js";
 
 const router = Router();
+router.post(["/register","/check-payment"],(_req,res)=>res.status(409).json({error:"Nuevas contrataciones pendientes de validación comercial y fiscal",code:"COM002_COMMERCIAL_BLOCK"}));
 router.get("/trial-policy",(_req,res)=>res.json({...subscriptionPolicy(),commercial_monthly_enabled:false,commercial_installments_enabled:false}));
 
 // POST /api/auth/register
@@ -67,6 +69,7 @@ router.post("/register", async (req, res) => {
 // POST /api/auth/register-trial
 // Crea cuenta con la prueba configurable sin pago previo (planes de pago únicamente).
 router.post("/register-trial", async (req, res) => {
+  if(commercialOffer(String(req.body.plan_slug??"")))return res.status(409).json({error:"Prueba del catálogo pendiente de habilitación comercial",code:"COM002_COMMERCIAL_BLOCK"});
   const { plan_slug, tenant_nombre, nit, usuario_nombre, email, password } = req.body as {
     plan_slug?: string; tenant_nombre?: string; nit?: string;
     usuario_nombre?: string; email?: string; password?: string;

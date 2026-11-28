@@ -1,3 +1,4 @@
+import {installCommercialCatalog} from "./commercial-catalog.ts";
 import {installFinancialIntegrity} from "./financial-integrity.ts";
 import postgres from "postgres";
 import {installSubscriptionLifecycle} from "./subscription-lifecycle.ts";
@@ -665,9 +666,6 @@ const migrations = [
   // ── FASE 0 — Config central de planes ─────────────────────────────────────
   // product: identifica a qué suite pertenece el plan ('erp' | 'pos' | 'origen')
   `ALTER TABLE plans ADD COLUMN IF NOT EXISTS product varchar(20) NOT NULL DEFAULT 'erp'`,
-  `UPDATE plans SET product = 'origen' WHERE slug LIKE 'origen%'`,
-  `UPDATE plans SET product = 'pos' WHERE slug IN ('punto', 'punto_plus')`,
-  `UPDATE plans SET product = 'erp' WHERE slug IN ('semilla', 'raiz', 'brote', 'cosecha')`,
   // Tabla relacional de features: permite que fundadores activen/desactiven features
   // por plan desde backoffice sin necesidad de re-deploy.
   `CREATE TABLE IF NOT EXISTS plan_features (
@@ -740,11 +738,6 @@ const migrations = [
   // ── feat/notifications — pre-flight fix 1: document_limit en planes Origen ──
   // Cupo anual de documentos electrónicos. NULL = sin límite (ERP/POS). Prerrequisito FASE 3.
   `ALTER TABLE plans ADD COLUMN IF NOT EXISTS document_limit integer`,
-  `UPDATE plans SET document_limit = 10  WHERE slug = 'origen'`,
-  `UPDATE plans SET document_limit = 24  WHERE slug = 'origen_24'`,
-  `UPDATE plans SET document_limit = 60  WHERE slug = 'origen_60'`,
-  `UPDATE plans SET document_limit = 120 WHERE slug = 'origen_120'`,
-  `UPDATE plans SET document_limit = 300 WHERE slug = 'origen_300'`,
 
   // ── FASE 6 — Motor de notificaciones ────────────────────────────────────────
   // Cola de notificaciones salientes (WhatsApp, Email, In-App).
@@ -1117,6 +1110,8 @@ catch(err){console.error("SUB001 additive migration failed; business data preser
 try { await installFinancialIntegrity(sql); }
 catch(err){console.error("FIN001 additive migration failed; business data preserved.");console.error(err instanceof Error?err.message:"Unknown error");await sql.end();process.exit(1);}
 
+
+try {await installCommercialCatalog(sql);}catch(err){console.error("COM002 additive migration failed");console.error(err instanceof Error?err.message:"Unknown");await sql.end();process.exit(1);}
 
 // ── Verificación de drift entre schema Drizzle y BD real ─────────────────────
 // Si falta cualquier tabla o columna definida en el schema → el deploy aborta.

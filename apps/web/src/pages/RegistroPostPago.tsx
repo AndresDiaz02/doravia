@@ -9,8 +9,6 @@ export default function RegistroPostPago() {
   const { login } = useAuth();
 
   const ref = searchParams.get("ref") ?? "";
-  const plan = searchParams.get("plan") ?? "semilla";
-  const monto = Number(searchParams.get("monto") ?? "0");
   const registrationSecret = ref ? sessionStorage.getItem(`doravia:registro:${ref}`) ?? "" : "";
 
   const [verificando, setVerificando] = useState(true);
@@ -98,7 +96,6 @@ export default function RegistroPostPago() {
     }
   }
 
-  const planNombre = plan.replace(/_/g, " ").replace(/\b\w/g, (l) => l.toUpperCase());
 
   return (
     <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
@@ -141,8 +138,7 @@ export default function RegistroPostPago() {
               </div>
               <div>
                 <p className="text-sm font-semibold text-green-800">
-                  ¡Pago aprobado! Plan {planNombre}
-                  {monto > 0 && ` — $${monto.toLocaleString("es-CO")}/año`}
+                  ¡Pago aprobado! Se conservan las condiciones de tu compra verificadas por el servidor.
                 </p>
                 <p className="text-xs text-green-600">Ahora crea tu cuenta para acceder al sistema</p>
               </div>

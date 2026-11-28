@@ -1,3 +1,4 @@
+import {COMMERCIAL_CATALOG} from "@workspace/shared";
 import { Router } from "express";
 import { randomBytes } from "node:crypto";
 import { db, plans, sales_accounts, sales_contacts, sales_opportunities, sales_activities, sales_timeline_events, sales_quotes, sales_quote_line_items, SALES_STAGES, SALES_ACTIVITY_TYPES, SALES_ACTIVITY_STATUSES, SALES_QUOTE_STATUSES } from "@workspace/db";
@@ -161,8 +162,9 @@ router.patch("/activities/:id", async (req, res, next) => {
 // ── Cotizaciones comerciales Doravia ───────────────────────────────────────
 router.get("/catalog", async (_req, res, next) => {
   try {
-    const rows = await db.select({ id: plans.id, nombre: plans.nombre, slug: plans.slug, product: plans.product, precio_anual_cop: plans.precio_anual_cop, precio_mensual_cop: plans.precio_mensual_cop }).from(plans);
-    res.json(rows);
+    const rows=await db.select().from(plans);
+    res.json(COMMERCIAL_CATALOG.offers.map(p=>({id:rows.find(r=>r.slug===p.sku)?.id,slug:p.sku,nombre:p.brand+" "+p.name,product:p.product,precio_anual_cop:p.annual_cop,precio_mensual_cop:p.monthly_cop,catalog_version:COMMERCIAL_CATALOG.version,provisional:true,purchasable:false})));
+
   } catch (err) { next(err); }
 });
 
@@ -184,6 +186,7 @@ router.get("/quotes/:id", async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
+router.post("/quotes",(_req,res)=>res.status(409).json({error:"Propuestas nuevas bloqueadas hasta validar condiciones comerciales, impuestos y disponibilidad",code:"COM002_PROPOSAL_PENDING"}));
 router.post("/quotes", async (req, res, next) => {
   try {
     const body = req.body as { account_id?: string; contact_id?: string; opportunity_id?: string; valid_until?: string; payment_option?: string; installments?: number; terms?: string; notes?: string; tax_pct?: number; items?: Array<{ plan_id?: string; kind?: string; description?: string; quantity?: number; unit_price?: number; discount_pct?: number; billing_period?: string }> };

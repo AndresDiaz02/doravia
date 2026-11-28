@@ -1,3 +1,4 @@
+import {applyCommercialOrderInTransaction} from "./commercial-catalog.service.js";
 import {renewSubscriptionInTransaction,SubscriptionRestrictionError} from "./subscription-lifecycle.service.js";
 import { randomUUID } from "node:crypto";
 import { db, bold_payments, bold_payment_events, plans, tenants, user_accesos, users, comisiones_contador, product_subscriptions } from "@workspace/db";
@@ -24,6 +25,7 @@ export function purchaseSnapshot(plan: Plan, cycle = "anual") {
 }
 function purchaseError(p: BoldPayment, plan: Plan | undefined): string | null {
   const snapshot = p.purchase_snapshot;
+  if(snapshot?.version===2){if(snapshot.currency!==p.moneda||p.moneda!=="COP"||moneyMinor(snapshot.amount)!==moneyMinor(p.monto)||snapshot.cycle!==p.ciclo_pago)return "PURCHASE_MISMATCH";return null;}
   if (!snapshot || snapshot.version !== 1) return "LEGACY_PURCHASE_UNVERIFIED";
   if (!plan || snapshot.plan_uuid !== plan.id || snapshot.plan_slug !== p.plan_id || snapshot.product !== plan.product) return "PRODUCT_MISMATCH";
   if (!["anual","mensual"].includes(p.ciclo_pago) || snapshot.cycle !== p.ciclo_pago) return "SUB001_CYCLE_UNRESOLVED";
@@ -114,6 +116,11 @@ export async function applyBoldPaymentInTransaction(tx: Tx, paymentId: string, r
   if (!["READY", "RETRY", ...(registration ? ["AWAITING_REGISTRATION"] : [])].includes(p.application_state)) throw new PaymentBlocked("PAYMENT_RESTRICTED");
   const confirmation = p.provider_confirmation as unknown as BoldObservation;
   const error = confirmationError(p, confirmation); if (error) throw new PaymentBlocked(error);
+  if(p.purchase_snapshot?.version===2){
+    const result=await applyCommercialOrderInTransaction(tx,p);
+    const [updated]=await tx.update(bold_payments).set({application_state:"APPLIED",applied_at:new Date(),applied_result:result,lease_token:null,lease_until:null,last_error_code:null}).where(eq(bold_payments.id,p.id)).returning();
+    await event(tx,updated,"application_applied",null,result);return result;
+  }
   const [plan] = await tx.select().from(plans).where(eq(plans.slug, p.plan_id ?? "")).for("share");
   const invalidPurchase = purchaseError(p, plan); if (invalidPurchase) throw new PaymentBlocked(invalidPurchase);
   const [tenant] = await tx.select().from(tenants).where(eq(tenants.id, p.tenant_id)).for("update");

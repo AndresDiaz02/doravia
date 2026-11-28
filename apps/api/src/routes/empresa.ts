@@ -197,6 +197,7 @@ router.get("/addons", async (req, res) => {
 });
 
 // PATCH /api/empresa/addons — activa/desactiva un add-on (solo admin)
+router.patch("/addons",(_req,res)=>res.status(409).json({error:"Complementos pendientes de autorización comercial",code:"COM002_ADDON_BLOCKED"}));
 router.patch("/addons", async (req, res) => {
   try {
     if (req.userRole !== "admin") {

@@ -1,3 +1,4 @@
+import {commercialOffer} from "@workspace/shared";
 import { Router } from "express";
 import { db, plans, bold_payments } from "@workspace/db";
 import { eq, and, isNull } from "drizzle-orm";
@@ -23,6 +24,7 @@ router.post("/intent", authenticate, async (req, res) => {
     if (!annualOnly(req.body.ciclo)) return res.status(409).json({ error: "Este ciclo no está disponible temporalmente. Elige el ciclo anual o contacta a soporte." });
     const [plan] = await db.select().from(plans).where(eq(plans.slug, req.body.plan_id)).limit(1);
     if (!plan) return res.status(404).json({ error: "Plan no encontrado." });
+    if(commercialOffer(plan.slug)||plan.slug.includes("__com"))return res.status(409).json({error:"Catálogo provisional: cobros no habilitados",code:"COM002_COMMERCIAL_BLOCK"});
     const payment = await createBoldPurchase(plan, { tenant_id: req.tenantId, descripcion: `Suscripción Doravia — ${plan.nombre}` });
     const monto = Number(payment.monto);
     return res.json({ reference_id: payment.reference_id, firma: generarFirma(payment.reference_id, monto), api_key: BOLD_IDENTITY_KEY, monto });
@@ -58,6 +60,7 @@ router.post("/public/intent", async (req, res) => {
     if (!email || email.length > 200 || !/^\S+@\S+\.\S+$/.test(email)) return res.status(400).json({ error: "registro_email válido es requerido." });
     const [plan] = await db.select().from(plans).where(eq(plans.slug, plan_id)).limit(1);
     if (!plan) return res.status(404).json({ error: "Plan no encontrado." });
+    if(commercialOffer(plan.slug)||plan.slug.includes("__com"))return res.status(409).json({error:"Catálogo provisional: cobros no habilitados",code:"COM002_COMMERCIAL_BLOCK"});
     const secret = createRegistrationSecret();
     const payment = await createBoldPurchase(plan, { registro_email: email, registro_secret_hash: hashRegistrationSecret(secret),
       registro_secret_expires_at: registrationSecretExpiresAt(), descripcion: `Suscripción Doravia — ${plan.nombre}` });

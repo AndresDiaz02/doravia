@@ -83,6 +83,7 @@ router.patch("/cajas/:id", async (req, res) => {
 // ── Detectar protocolo de gramera con IA ──────────────────────────────────────
 
 router.post("/cajas/:id/gramera-detectar", async (req, res) => {
+  if(req.tenant.plan.slug.includes("__com"))return res.status(409).json({error:"Presupuesto IA pendiente de validación",code:"COM002_AI_BUDGET_PENDING"});
   if (!puedeAdministrarPOS(req)) return res.status(403).json({ error: "Solo administración puede configurar una gramera." });
   const { marca, modelo } = req.body as { marca?: string; modelo?: string };
   if (!marca || !modelo) {

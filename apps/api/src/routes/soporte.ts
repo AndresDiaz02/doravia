@@ -43,6 +43,7 @@ interface Mensaje {
 
 // POST /api/soporte/chat
 router.post("/chat", async (req, res) => {
+  if(req.tenant.plan.slug.includes("__com"))return res.status(409).json({error:"Presupuesto IA pendiente de validación",code:"COM002_AI_BUDGET_PENDING"});
   const { mensajes, contexto } = req.body as { mensajes?: Mensaje[]; contexto?: string };
   if (!Array.isArray(mensajes) || mensajes.length === 0) {
     return res.status(400).json({ error: "mensajes es requerido." });

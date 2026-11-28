@@ -162,7 +162,7 @@ export type NewDocumentoSoporteNomina = typeof documentos_soporte_nomina.$inferI
 // ── Pool de documentos de nómina por tenant (1:1, mismo patrón que configuracion_pagos_tenant) ─
 export const pool_documentos_nomina_tenant = pgTable("pool_documentos_nomina_tenant", {
   tenant_id: uuid("tenant_id").primaryKey().references(() => tenants.id),
-  plan_slug: varchar("plan_slug", { length: 20 }).notNull(),
+  plan_slug: varchar("plan_slug", { length: 80 }).notNull(),
   documentos_incluidos: integer("documentos_incluidos").notNull(),
   documentos_consumidos_ciclo: integer("documentos_consumidos_ciclo").notNull().default(0),
   documentos_acumulados_previos: integer("documentos_acumulados_previos").notNull().default(0),

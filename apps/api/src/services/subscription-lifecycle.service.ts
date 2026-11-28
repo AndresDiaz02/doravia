@@ -39,7 +39,7 @@ export async function resolveEntitlements(tenant: TenantWithPlan, now = new Date
     const main = result[primary];
     if (main && usableSubscription(main.state)) {
         const included: Product[] = [];
-        if (primary === "erp" || main.plan.features.facturacion_ilimitada)
+        if (primary === "erp" || primary === "pos" || main.plan.features.facturacion_ilimitada)
             included.push("facturacion");
         if (main.plan.features.pos || (tenant.addons as Record<string, boolean> | null)?.pos && !result.pos)
             included.push("pos");
@@ -47,6 +47,7 @@ export async function resolveEntitlements(tenant: TenantWithPlan, now = new Date
             if (!result[product] || !usableSubscription(result[product]!.state))
                 result[product] = { ...main, product, source: "included" };
     }
+    for(const code of ["erp","pos"] as const){const e=result[code];if(e&&usableSubscription(e.state)&&(!result.facturacion||!usableSubscription(result.facturacion.state)))result.facturacion={...e,product:"facturacion",source:"included"};}
     return result;
 }
 export function composeEntitledPlan(selected: Entitlement, all: Partial<Record<Product, Entitlement>>) {

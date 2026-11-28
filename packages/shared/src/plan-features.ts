@@ -1,3 +1,4 @@
+import {COMMERCIAL_CATALOG} from "./commercial-catalog.js";
 export const PLAN_FEATURES = [
   // Inventario
   "inventario",
@@ -35,33 +36,11 @@ export const PLAN_FEATURES = [
 export type PlanFeature = (typeof PLAN_FEATURES)[number];
 
 // Plan mínimo requerido para desbloquear cada feature
-export const FEATURE_MIN_PLAN: Partial<Record<PlanFeature, string>> = {
-  inventario:             "Semilla",
-  facturacion_ilimitada:  "Semilla",
-  cotizaciones:           "Raíz",
-  cotizacion_a_factura:   "Raíz",
-  cartera_avanzada:       "Raíz",
-  ensamble:               "Raíz",
-  gastos:                 "Semilla",
-  cuentas_por_pagar:      "Raíz",
-  programacion_pagos:     "Raíz",
-  facturacion_recurrente: "Brote",
-  reportes_comparativos:  "Brote",
-  oportunidades_crm:      "Brote",
-  pipeline_comercial:     "Brote",
-  ia_asistente:           "Raíz",
-  centros_costos:         "Cosecha",
-  multi_sede:             "Cosecha",
-  flujo_caja:             "Cosecha",
-  pos:                    "Punto",
-  pos_multi_caja:         "Punto Plus",
-  agenda_servicios:       "Punto Plus",
-  conciliacion_bancaria:  "Semilla",
-};
+export const FEATURE_MIN_PLAN:Partial<Record<PlanFeature,string>>=Object.fromEntries(PLAN_FEATURES.map(feature=>{const p=COMMERCIAL_CATALOG.offers.find(p=>(p.features as Record<string,boolean>)[feature]);return [feature,p?p.brand+" "+p.name:"Pendiente de implementación o validación"];}));
 
 export const FEATURE_LABELS: Record<PlanFeature, string> = {
   inventario:              "Inventario",
-  facturacion_ilimitada:   "Facturación ilimitada",
+  facturacion_ilimitada:   "Cobertura fiscal sujeta a cupos",
   facturacion_recurrente:  "Facturación recurrente",
   reportes_comparativos:   "Reportes comparativos",
   centros_costos:          "Centros de costos",
@@ -111,7 +90,8 @@ export interface PlanDefinition extends PlanLimits {
     | "origen"
     | "origen_24" | "origen_60" | "origen_120" | "origen_300"
     | "semilla" | "raiz" | "brote" | "cosecha"
-    | "punto" | "punto_plus";
+    | "punto" | "punto_plus"
+    | "nomina_semilla" | "nomina_raiz" | "nomina_brote" | "nomina_plus" | "nomina_pro";
   nombre: string;
   accounting_level: number;
   features: PlanFeatures;

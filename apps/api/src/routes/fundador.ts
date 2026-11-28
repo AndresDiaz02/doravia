@@ -70,7 +70,7 @@ router.post("/mi-tenant/activar-prueba", async (req, res, next) => {
       ip: req.ip,
     });
 
-    res.json({ ok: true, plan: plan.slug, inicio, fin, dias: 15 });
+    res.json({ ok: true, plan: plan.slug, inicio, fin, dias: subscriptionPolicy().trialDays });
   } catch (err) { next(err); }
 });
 

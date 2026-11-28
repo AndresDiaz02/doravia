@@ -3,7 +3,7 @@ import type { PlanFeatures } from "@workspace/shared";
 
 export const plans = pgTable("plans", {
   id: uuid("id").primaryKey().defaultRandom(),
-  slug: varchar("slug", { length: 20 }).unique().notNull(),
+  slug: varchar("slug", { length: 80 }).unique().notNull(),
   nombre: varchar("nombre", { length: 50 }).notNull(),
   // 'erp' | 'pos' | 'origen' | 'nomina'
   product: varchar("product", { length: 20 }).notNull().default("erp"),

@@ -7,18 +7,18 @@ import { TrendingUp, AlertTriangle, Clock, Users } from "lucide-react";
 import { HelpTooltip } from "../components/HelpTooltip";
 
 interface ResumenCartera {
-  total_cartera: number;
+  total_cartera: string;
   facturas_pendientes: number;
-  total_vencida: number;
+  total_vencida: string;
   facturas_vencidas: number;
   top_deudores: { cliente_id: string; nombre: string; total_pendiente: string; facturas_pendientes: number }[];
 }
 
-interface BucketInfo { count: number; total: number }
+interface BucketInfo { count: number; total: string }
 interface AgingData {
   facturas: FacturaAging[];
   resumen: Record<string, BucketInfo>;
-  total_cartera: number;
+  total_cartera: string;
 }
 
 interface FacturaAging {
@@ -39,7 +39,7 @@ interface EstadoCuenta {
     id: string; numero: string; fecha_emision: string;
     fecha_vencimiento: string | null; estado: string; total: string; pagada_at: string | null;
   }[];
-  resumen: { total_facturado: number; total_pagado: number; saldo_pendiente: number; facturas_pendientes: number };
+  resumen: { total_facturado: string; total_pagado: string; saldo_pendiente: string; facturas_pendientes: number };
 }
 
 type TabActiva = "resumen" | "aging" | "estado_cuenta";
@@ -158,8 +158,8 @@ export default function Cartera() {
                 <p className="text-xs text-gray-500 dark:text-gray-400">% Cartera vencida</p>
               </div>
               <p className="text-xl font-bold text-amber-600">
-                {resumen.total_cartera > 0
-                  ? ((resumen.total_vencida / resumen.total_cartera) * 100).toFixed(1)
+                {Number(resumen.total_cartera) > 0
+                  ? ((Number(resumen.total_vencida) / Number(resumen.total_cartera)) * 100).toFixed(1)
                   : "0.0"}%
               </p>
             </CardContent>
@@ -329,7 +329,7 @@ export default function Cartera() {
                 {[
                   { label: "Total facturado", value: cop(estadoCuenta.resumen.total_facturado), color: "text-gray-900 dark:text-gray-100" },
                   { label: "Total pagado", value: cop(estadoCuenta.resumen.total_pagado), color: "text-green-700" },
-                  { label: "Saldo pendiente", value: cop(estadoCuenta.resumen.saldo_pendiente), color: estadoCuenta.resumen.saldo_pendiente > 0 ? "text-red-600 dark:text-red-400" : "text-gray-900 dark:text-gray-100" },
+                  { label: "Saldo pendiente", value: cop(estadoCuenta.resumen.saldo_pendiente), color: Number(estadoCuenta.resumen.saldo_pendiente) > 0 ? "text-red-600 dark:text-red-400" : "text-gray-900 dark:text-gray-100" },
                   { label: "Fact. pendientes", value: String(estadoCuenta.resumen.facturas_pendientes), color: "text-amber-600" },
                 ].map((k) => (
                   <div key={k.label} className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-3">

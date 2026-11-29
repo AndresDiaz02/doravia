@@ -1,3 +1,4 @@
+import {installAccountingCompletion} from "./accounting-completion.ts";
 import {installCommercialCatalog} from "./commercial-catalog.ts";
 import {installFinancialIntegrity} from "./financial-integrity.ts";
 import postgres from "postgres";
@@ -1113,11 +1114,13 @@ catch(err){console.error("FIN001 additive migration failed; business data preser
 
 try {await installCommercialCatalog(sql);}catch(err){console.error("COM002 additive migration failed");console.error(err instanceof Error?err.message:"Unknown");await sql.end();process.exit(1);}
 
+try {await installAccountingCompletion(sql);}catch(err){console.error("FIN002 additive migration failed");console.error(err instanceof Error?err.message:"Unknown");await sql.end();process.exit(1);}
+
 // ── Verificación de drift entre schema Drizzle y BD real ─────────────────────
 // Si falta cualquier tabla o columna definida en el schema → el deploy aborta.
 // Cierra el hueco donde el schema se actualizó pero migrate.ts no (bug 2026-07-06).
 
-const tables = Object.values(schema).filter((v): v is PgTable => is(v, PgTable));
+const tables = (Object.values(schema) as unknown[]).filter((v): v is PgTable => is(v, PgTable));
 
 const expected = new Map<string, Set<string>>();
 for (const table of tables) {

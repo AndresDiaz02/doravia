@@ -1,3 +1,6 @@
+import {executeValuation} from '../services/valuation.service.js';
+import {scaled,decimal} from '../lib/valuation-decimal.js';
+import {financialProtocol} from "../middleware/financial-protocol.js";
 import { Router } from "express";
 import { db, componentes_producto, productos, movimientos_inventario, bodegas } from "@workspace/db";
 import { eq, and, inArray, gte, sql } from "drizzle-orm";
@@ -142,7 +145,7 @@ router.patch("/:productoId/componentes/:componenteId", async (req, res) => {
 // POST /api/ensamble/:productoId/producir
 // Registra salidas de todos los componentes en la bodega indicada
 // Body: { bodega_id, cantidad } — cuántas unidades del producto ensamblado se producen
-router.post("/:productoId/producir", async (req, res) => {
+router.post("/:productoId/producir", financialProtocol, async (req, res) => {
   try {
     const { productoId } = req.params;
     const { bodega_id, cantidad = 1 } = req.body as { bodega_id?: string; cantidad?: number };
@@ -173,55 +176,13 @@ router.post("/:productoId/producir", async (req, res) => {
       .limit(1);
     if (!productoEnsamblado) return res.status(404).json({ error: "Producto ensamblado no encontrado." });
 
-    // Registrar una salida por cada componente × cantidad producida
-    const movimientos = comps.map((c) => ({
-      tenant_id: req.tenantId,
-      bodega_id,
-      producto_id: c.componente_id,
-      tipo: "salida" as const,
-      cantidad: String(Number(c.cantidad) * cantidad),
-      referencia_tipo: "ensamble",
-      referencia_id: productoId,
-      observaciones: `Producción de ${cantidad} unidad(es) de producto ensamblado`,
-    }));
+    const output=scaled(String(cantidad),4);
+    const result=await executeValuation(req.tenantId,{kind:'assembly',date:new Date().toISOString().slice(0,10),scope:'materials_only',output_product_id:productoId,output_quantity:decimal(output,4),lines:comps.map(c=>{const n=scaled(c.cantidad,4)*output;if(n%10000n)throw Error('Precisión de receta no representable');return {product_id:c.componente_id,warehouse_id:bodega_id,quantity:decimal(n/10000n,4)};})},req.get('Idempotency-Key')??'');
+    return res.json(result);
 
-    await db.transaction(async (tx) => {
-      for (const movimiento of movimientos) {
-        const cantidadComponente = Number(movimiento.cantidad);
-        const [actualizado] = await tx.update(productos)
-          .set({ stock_actual: sql`COALESCE(${productos.stock_actual}, 0) - ${cantidadComponente}` })
-          .where(and(
-            eq(productos.id, movimiento.producto_id),
-            eq(productos.tenant_id, req.tenantId),
-            gte(productos.stock_actual, String(cantidadComponente)),
-          ))
-          .returning({ id: productos.id });
-        if (!actualizado) throw new Error("Stock insuficiente de componentes para producir el ensamble.");
-      }
-
-      await tx.update(productos)
-        .set({ stock_actual: sql`COALESCE(${productos.stock_actual}, 0) + ${cantidad}` })
-        .where(and(eq(productos.id, productoId), eq(productos.tenant_id, req.tenantId)));
-
-      await tx.insert(movimientos_inventario).values([
-        ...movimientos,
-        {
-          tenant_id: req.tenantId,
-          bodega_id,
-          producto_id: productoId,
-          tipo: "entrada",
-          cantidad: String(cantidad),
-          referencia_tipo: "ensamble",
-          referencia_id: productoId,
-          observaciones: `Producción de ${cantidad} unidad(es) de producto ensamblado`,
-        },
-      ]);
-    });
-
-    res.json({ producidos: cantidad, movimientos_registrados: movimientos.length + 1 });
   } catch (err) {
     console.error("Error en POST /:productoId/producir:", err);
-    res.status(500).json({ error: "Error interno del servidor." });
+    res.status(422).json({ error: err instanceof Error?err.message:"Ensamble bloqueado." });
   }
 });
 

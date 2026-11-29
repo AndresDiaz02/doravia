@@ -66,19 +66,19 @@ interface Sugerencia {
 }
 
 interface Resumen {
-  saldo_banco: number;
-  saldo_libros: number;
-  diferencia: number;
-  diferencia_abs: number;
+  saldo_banco: string;
+  saldo_libros: string;
+  diferencia: string;
+  diferencia_abs: string;
   cuadrado: boolean;
-  banco_sin_libro: { cantidad: number; total: number; detalle: MovimientoBanco[] };
-  libro_sin_banco: { cantidad: number; total: number; detalle: unknown[] };
+  banco_sin_libro: { cantidad: number; total: string; detalle: MovimientoBanco[] };
+  libro_sin_banco: { cantidad: number; total: string; detalle: unknown[] };
 }
 
 // ── Utilidades ────────────────────────────────────────────────────────────────
 
-const cop = (n: number) =>
-  new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 }).format(n);
+const cop = (n: number|string) =>
+  new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 }).format(Number(n));
 
 function fechaCorta(s: string) {
   if (!s) return "";
@@ -751,7 +751,7 @@ function DetalleConciliacion({
             </div>
             <div>
               <p className="text-xs text-gray-500 mb-1">Diferencia</p>
-              <p className={`text-xl font-bold ${Math.abs(resumen.diferencia) < 0.01 ? "text-green-600" : "text-amber-700"}`}>
+              <p className={`text-xl font-bold ${resumen.cuadrado ? "text-green-600" : "text-amber-700"}`}>
                 {cop(resumen.diferencia)}
               </p>
             </div>
@@ -770,7 +770,7 @@ function DetalleConciliacion({
                   Libros sin reflejo en banco ({resumen.libro_sin_banco.cantidad})
                   <HelpTooltip text="Asientos contables de la cuenta bancaria que aún no aparecen en el extracto. Típicamente: cheques en tránsito, depósitos no acreditados aún." side="right" />
                 </p>
-                <p className="font-bold">{cop(Math.abs(resumen.libro_sin_banco.total))}</p>
+                <p className="font-bold">{cop(Math.abs(Number(resumen.libro_sin_banco.total)))}</p>
               </div>
             </div>
           )}

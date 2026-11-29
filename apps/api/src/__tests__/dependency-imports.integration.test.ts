@@ -1,3 +1,4 @@
+import {legacyTenantFixture,legacyFixtureDb,legacyEntries} from "./helpers/legacy-financial-fixtures.js";
 import express from "express";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -21,7 +22,7 @@ describe("SEC005 multipart, Excel, HTTP parsing and session compatibility (Postg
     d = await import("@workspace/db"); auth = await import("../services/auth.service.js");
     const [p] = await d.db.insert(d.plans).values({slug:`d5-${Date.now()}`,nombre:"Dependency fixture",accounting_level:4,features:{pos:true,inventario:true},precio_anual_cop:0}).returning(); plan=p.id;
     for (let i=0;i<2;i++) {
-      const [t] = await d.db.insert(d.tenants).values({nombre:`Dependency fixture ${i}`,nit:`d5-${Date.now()}-${i}`,plan_id:plan,plan_starts_at:new Date(),plan_ends_at:new Date(Date.now()+86400000),onboarding_completado:true}).returning(); tenants.push(t.id);
+      const [t] = await legacyTenantFixture(d.db.insert(d.tenants).values({nombre:`Dependency fixture ${i}`,nit:`d5-${Date.now()}-${i}`,plan_id:plan,plan_starts_at:new Date(),plan_ends_at:new Date(Date.now()+86400000),onboarding_completado:true}).returning()); tenants.push(t.id);
     }
     const [account] = await d.db.insert(d.users).values({tenant_id:tenants[0],nombre:"Synthetic admin",email,role:"admin",password_hash:await bcrypt.hash(password,10)}).returning(); user=account.id;
     credential=(await auth.cambiarEmpresa(user,tenants[0])).accessToken;

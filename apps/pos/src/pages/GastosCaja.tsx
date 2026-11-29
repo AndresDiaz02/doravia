@@ -1,3 +1,4 @@
+import {startFinancialIntent} from "../lib/api";
 import { useEffect, useState } from "react";
 import { Plus, Wallet, X } from "lucide-react";
 import { apiFetch, ApiError, cop } from "../lib/api";
@@ -97,7 +98,7 @@ export default function GastosCaja({ turnoId, cajaId }: Props) {
           )}
         </div>
         <button
-          onClick={() => { setShowForm(true); setError(null); }}
+          onClick={() => { (startFinancialIntent("/api/pos/gastos-caja"),setShowForm(true)); setError(null); }}
           className="flex items-center gap-1.5 text-xs font-medium bg-gradient-to-r from-rose-500 to-red-500 hover:from-rose-400 hover:to-red-400 text-white px-3 py-2 rounded-xl shadow-lg shadow-red-500/20 transition-all"
         >
           <Plus className="h-3.5 w-3.5" /> Registrar gasto

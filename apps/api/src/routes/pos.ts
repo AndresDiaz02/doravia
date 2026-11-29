@@ -1,3 +1,5 @@
+import {valuedDocumentIssue,reverseValuedSale} from "../services/valuation-documents.service.js";
+import {financialProtocol} from "../middleware/financial-protocol.js";
 import {financialOperation} from "../services/financial-operation.service.js";
 import {cents,amount} from "../lib/money.js";
 import { assertOwnedIds, TenantReferenceError } from "../services/tenant-references.service.js";
@@ -399,7 +401,7 @@ router.get("/ventas/:id", async (req, res) => {
   res.json({ ...venta, items, pagos });
 });
 
-router.post("/ventas", async (req, res) => {
+router.post("/ventas", financialProtocol, async (req, res) => {
   const { turno_id, caja_id, cliente_id, nombre_cliente, metodo_pago, monto_recibido, observaciones, pagos, items } =
     req.body as {
       turno_id: string;
@@ -643,7 +645,9 @@ router.post("/ventas", async (req, res) => {
       bodegaIdParaInventario = bodPrincipal?.id ?? null;
     }
 
-    if (bodegaIdParaInventario) {
+    if(!bodegaIdParaInventario&&productosVenta.some(i=>i.producto.tipo!=='servicio')){const compat=await tx.execute(sql`SELECT tenant_id FROM fin002_legacy_compat WHERE tenant_id=${req.tenantId}::uuid AND enabled AND length(trim(evidence))>0`);if(!compat.length)throw Error('BODEGA_EXPLICITA_REQUERIDA');}
+    const valuationHandled=bodegaIdParaInventario&&productosVenta.some(i=>i.producto.tipo!=="servicio")?await valuedDocumentIssue(tx,req.tenantId,"venta_pos",venta.id,bodegaIdParaInventario,new Date().toISOString().slice(0,10),productosVenta.filter(i=>i.producto.tipo!=="servicio").map(i=>({product_id:i.producto.id,quantity:String(i.cantidad)}))):false;
+    if (bodegaIdParaInventario&&!valuationHandled) {
       for (const item of productosVenta) {
         if (item.producto.tipo === "servicio") continue;
         const permiteInventarioNegativo = req.tenant.pos_config?.permitir_inventario_negativo === true;
@@ -691,7 +695,7 @@ router.post("/ventas", async (req, res) => {
           bodega_id: bodegaIdParaInventario,
           tipo: "salida",
           cantidad: String(item.cantidad),
-          costo_unitario: String(item.producto.precio_base),
+          costo_unitario: item.producto.costo_adquisicion,
           referencia_tipo: "venta_pos",
           referencia_id: venta.id,
           observaciones: `Venta POS ${numero}`,
@@ -913,7 +917,7 @@ router.get("/gastos-caja", async (req, res) => {
   res.json(rows);
 });
 
-router.post("/gastos-caja", async (req, res) => {
+router.post("/gastos-caja", financialProtocol, async (req, res) => {
   const { turno_id, caja_id, monto, concepto, descripcion } = req.body as {
     turno_id: string; caja_id: string; monto: number;
     concepto?: string; descripcion?: string;
@@ -985,7 +989,7 @@ router.get("/devoluciones", async (req, res) => {
   res.json(rows);
 });
 
-router.post("/devoluciones", async (req, res) => {
+router.post("/devoluciones", financialProtocol, async (req, res) => {
   const { venta_id, monto_devuelto, motivo, metodo_devolucion } = req.body as {
     venta_id: string; monto_devuelto: number; motivo?: string; metodo_devolucion?: string;
   };
@@ -1085,7 +1089,7 @@ router.get("/fiados/:id", async (req, res) => {
   res.json({ ...fiado, items, abonos });
 });
 
-router.post("/fiados", async (req, res) => {
+router.post("/fiados", financialProtocol, async (req, res) => {
   try {
   const { nombre_cliente, telefono_cliente, cliente_id, caja_id, fecha_vencimiento, notas, items } =
     req.body as {
@@ -1148,13 +1152,12 @@ router.post("/fiados", async (req, res) => {
   // Descontar inventario para ítems con producto_id (misma lógica que ventas POS)
   const itemsConProducto = itemsNormalizados.filter((i) => i.producto_id);
   if (itemsConProducto.length > 0) {
-    const [bodega] = await tx
-      .select({ id: bodegas.id })
-      .from(bodegas)
-      .where(and(eq(bodegas.tenant_id, req.tenantId), eq(bodegas.activo, true)))
-      .limit(1);
-
-    if (bodega) {
+    const warehouses = await tx.select({id:bodegas.id}).from(bodegas).where(and(eq(bodegas.tenant_id,req.tenantId),eq(bodegas.activo,true),...(req.body.bodega_id?[eq(bodegas.id,String(req.body.bodega_id))]:[]))).limit(2);
+    const compat=await tx.execute(sql`SELECT tenant_id FROM fin002_legacy_compat WHERE tenant_id=${req.tenantId}::uuid AND enabled AND length(trim(evidence))>0`);
+    if(!compat.length&&(!warehouses.length||(!req.body.bodega_id&&warehouses.length!==1)))throw Error('BODEGA_EXPLICITA_REQUERIDA');
+    const bodega=warehouses[0];
+    const valued=bodega?await valuedDocumentIssue(tx,req.tenantId,"fiado",fiado.id,bodega.id,new Date().toISOString().slice(0,10),itemsConProducto.map(i=>({product_id:i.producto_id!,quantity:String(i.cantidad)}))):false;
+    if (bodega&&!valued) {
       for (const item of itemsConProducto) {
         const permiteInventarioNegativo = req.tenant.pos_config?.permitir_inventario_negativo === true;
         const condicionStockFiado = permiteInventarioNegativo
@@ -1175,7 +1178,7 @@ router.post("/fiados", async (req, res) => {
         await tx.insert(movimientos_inventario).values({
           tenant_id: req.tenantId, bodega_id: bodega.id,
           producto_id: item.producto_id!, tipo: "salida",
-          cantidad: String(item.cantidad), costo_unitario: String((await tx.select({cost:productos.precio_base}).from(productos).where(and(eq(productos.id,item.producto_id!),eq(productos.tenant_id,req.tenantId))))[0].cost),
+          cantidad: String(item.cantidad), costo_unitario: (await tx.select({cost:productos.costo_adquisicion}).from(productos).where(and(eq(productos.id,item.producto_id!),eq(productos.tenant_id,req.tenantId))))[0].cost,
           referencia_tipo: "fiado",referencia_id:fiado.id,
           observaciones: `Cartera: ${fiado.id} – ${nombre_cliente}`,
         });
@@ -1196,7 +1199,7 @@ router.post("/fiados", async (req, res) => {
   }
 });
 
-router.post("/fiados/:id/abonos", async (req, res) => {
+router.post("/fiados/:id/abonos", financialProtocol, async (req, res) => {
   const { monto, metodo_pago, notas } = req.body as { monto: number; metodo_pago?: string; notas?: string };
   if (!Number.isFinite(monto) || monto <= 0) return res.status(400).json({ error: "Monto inválido." });
   if (metodo_pago !== undefined && !METODOS_PAGO.includes(metodo_pago as typeof METODOS_PAGO[number])) {
@@ -1238,7 +1241,7 @@ router.patch("/fiados/:id", async (req, res) => {
 
 // ── Anular venta ──────────────────────────────────────────────────────────────
 
-router.patch("/ventas/:id/anular", async (req, res) => {
+router.patch("/ventas/:id/anular", financialProtocol, async (req, res) => {
   const { motivo } = req.body as { motivo?: string };
 
   const [venta] = await db
@@ -1275,7 +1278,8 @@ router.patch("/ventas/:id/anular", async (req, res) => {
       .where(and(eq(ventas_pos.id, venta.id), ne(ventas_pos.estado, "anulada")))
       .returning({ id: ventas_pos.id });
 
-    if (ventaAnulada) {
+    const valuedReversal=ventaAnulada?await reverseValuedSale(tx,req.tenantId,venta.id,new Date().toISOString().slice(0,10)):false;
+    if (ventaAnulada&&!valuedReversal) {
       const salidas = await tx
         .select({ producto_id: movimientos_inventario.producto_id, bodega_id: movimientos_inventario.bodega_id, cantidad: movimientos_inventario.cantidad, costo_unitario: movimientos_inventario.costo_unitario })
         .from(movimientos_inventario)

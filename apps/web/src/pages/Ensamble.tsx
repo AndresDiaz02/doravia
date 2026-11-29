@@ -104,12 +104,6 @@ export default function Ensamble() {
     } finally { setProduciendo(false); }
   }
 
-  // Costo estimado de la receta
-  const costoReceta = componentes.reduce(
-    (s, c) => s + Number(c.cantidad) * Number(c.componente.precio_base),
-    0
-  );
-
   const productosDisponibles = productos.filter((p) => p.id !== seleccionado?.id);
 
   if (loading) return <p className="p-8 text-gray-500">Cargando productos…</p>;
@@ -200,7 +194,7 @@ export default function Ensamble() {
                     </thead>
                     <tbody className="divide-y divide-gray-100">
                       {componentes.map((c) => {
-                        const subtotal = Number(c.cantidad) * Number(c.componente.precio_base);
+                        // El costo contable requiere apertura y bodega; el precio comercial no es un costo.
                         return (
                           <tr key={c.id} className="hover:bg-gray-50">
                             <td className="px-4 py-3">
@@ -209,10 +203,10 @@ export default function Ensamble() {
                             </td>
                             <td className="px-4 py-3 text-right font-mono text-gray-700">{Number(c.cantidad).toLocaleString("es-CO", { maximumFractionDigits: 4 })}</td>
                             <td className="px-4 py-3 text-right text-gray-600">
-                              {Number(c.componente.precio_base).toLocaleString("es-CO", { style: "currency", currency: "COP", minimumFractionDigits: 0 })}
+                              Pendiente de valorización
                             </td>
                             <td className="px-4 py-3 text-right font-medium text-gray-800">
-                              {subtotal.toLocaleString("es-CO", { style: "currency", currency: "COP", minimumFractionDigits: 0 })}
+                              No determinado
                             </td>
                             <td className="px-4 py-3 text-center">
                               <button
@@ -229,7 +223,7 @@ export default function Ensamble() {
                   </table>
                   <div className="px-4 py-3 border-t border-gray-100 bg-gray-50 flex justify-between text-sm font-medium">
                     <span className="text-gray-600">Costo total de la receta</span>
-                    <span className="text-gray-900">{costoReceta.toLocaleString("es-CO", { style: "currency", currency: "COP", minimumFractionDigits: 0 })}</span>
+                    <span className="text-gray-900">Requiere apertura y bodega aprobadas</span>
                   </div>
                 </>
               )}

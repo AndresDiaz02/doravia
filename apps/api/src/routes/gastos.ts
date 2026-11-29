@@ -1,3 +1,4 @@
+import {financialProtocol} from "../middleware/financial-protocol.js";
 import {financialOperation} from "../services/financial-operation.service.js";
 import { assertOwnedIds, TenantReferenceError } from "../services/tenant-references.service.js";
 import { Router } from "express";
@@ -182,7 +183,7 @@ router.get("/:id", async (req, res) => {
 });
 
 // POST /api/gastos
-router.post("/", requireContableOperativo, async (req, res) => {
+router.post("/", financialProtocol, requireContableOperativo, async (req, res) => {
   const {
     proveedor_id, categoria, descripcion, monto, iva,
     fecha, fecha_vencimiento, observaciones,
@@ -216,7 +217,7 @@ router.post("/", requireContableOperativo, async (req, res) => {
     return res.status(422).json({ error: (err as Error).message });
   }
 
-  const [nuevo] = await db
+  const nuevo=await financialOperation(req.tenantId,"gasto.create",req.header("Idempotency-Key"),req.body,async tx=>{const [row] = await tx
     .insert(gastos)
     .values({
       tenant_id: req.tenantId,
@@ -231,13 +232,13 @@ router.post("/", requireContableOperativo, async (req, res) => {
       estado: "borrador",
       observaciones: observaciones ?? null,
     })
-    .returning();
+    .returning();return row;});
 
   res.status(201).json(nuevo);
 });
 
 // PATCH /api/gastos/:id
-router.patch("/:id", requireContableOperativo, async (req, res) => {
+router.patch("/:id", financialProtocol, requireContableOperativo, async (req, res) => {
   try {
     const actualizado=await financialOperation(req.tenantId,"gasto.update",req.header("Idempotency-Key"),{id:req.params.id,body:req.body},async tx=>{
   const [gasto] = await tx
@@ -298,7 +299,7 @@ router.patch("/:id", requireContableOperativo, async (req, res) => {
 });
 
 // PATCH /api/gastos/:id/pagar
-router.patch("/:id/pagar", requireContableOperativo, async (req, res) => {
+router.patch("/:id/pagar", financialProtocol, requireContableOperativo, async (req, res) => {
   try {
    const actualizado=await financialOperation(req.tenantId,"gasto.pagar",req.header("Idempotency-Key"),{id:req.params.id,body:req.body},async tx=>{
     const [gasto]=await tx.select().from(gastos).where(and(eq(gastos.id,req.params.id),eq(gastos.tenant_id,req.tenantId))).for("update");

@@ -1,3 +1,6 @@
+import {financialOperation} from "../services/financial-operation.service.js";
+import {financialReport,financialPeriodComparison,previewAnnualClose,addMoney,subtractMoney} from "../services/financial-reports.service.js";
+import {financialProtocol} from "../middleware/financial-protocol.js";
 import {financialSnapshot} from "../services/financial-query.service.js";
 import { assertOwnedIds, TenantReferenceError } from "../services/tenant-references.service.js";
 import { Router } from "express";
@@ -9,17 +12,18 @@ import * as XLSX from "xlsx";
 
 const router = Router();
 
+router.get('/consultas-financieras',requireAccountingLevel(1),requireContableOperativo,async(req,res)=>{try{return res.json(await financialPeriodComparison(req.tenantId,{from:String(req.query.desde),to:String(req.query.hasta)},{from:String(req.query.comparar_desde),to:String(req.query.comparar_hasta)}));}catch(err){return res.status(422).json({error:err instanceof Error?err.message:'Fechas inválidas'});}});
 router.get("/diagnostico-financiero",requireAccountingLevel(1),requireContableOperativo,async(req,res)=>{
  try{return res.json(await financialSnapshot(req.tenantId,typeof req.query.fecha==="string"?req.query.fecha:new Date().toISOString().slice(0,10)));}catch(err){return res.status(422).json({error:err instanceof Error?err.message:"No se pudo consultar."});}
 });
-router.post("/asientos/:id/revertir",requireAccountingLevel(1),requireContableOperativo,async(req,res)=>{
- try{return res.status(201).json({id:await revertirAsiento(req.tenantId,req.params.id as string,String(req.body.fecha??""),String(req.body.motivo??""))});}catch(err){return res.status(422).json({error:err instanceof Error?err.message:"No se pudo revertir."});}
+router.post("/asientos/:id/revertir", financialProtocol,requireAccountingLevel(1),requireContableOperativo,async(req,res)=>{
+ try{return res.status(201).json({id:await financialOperation(req.tenantId,"ledger.reverse",req.header("Idempotency-Key"),{id:req.params.id,...req.body},tx=>revertirAsiento(req.tenantId,req.params.id as string,String(req.body.fecha??""),String(req.body.motivo??""),tx))});}catch(err){return res.status(422).json({error:err instanceof Error?err.message:"No se pudo revertir."});}
 });
 
 // POST /api/contabilidad/asientos — ajustes manuales con partida doble.
-router.post("/asientos", requireAccountingLevel(1), requireContableOperativo, async (req, res) => {
+router.post("/asientos", financialProtocol, requireAccountingLevel(1), requireContableOperativo, async (req, res) => {
   try {
-    const id = await crearAsientoManual(req.tenantId, req.body);
+    const id = await financialOperation(req.tenantId,"ledger.manual",req.header("Idempotency-Key"),req.body,tx=>crearAsientoManual(req.tenantId, req.body,tx));
     res.status(201).json({ id, mensaje: "Asiento manual registrado correctamente." });
   } catch (err) {
     const message = err instanceof Error ? err.message : "No fue posible registrar el asiento.";
@@ -194,12 +198,12 @@ router.get("/mayor/:codigo", requireAccountingLevel(1), requireContableOperativo
       .orderBy(asientos_contables.fecha);
 
     // Calcular saldo acumulado
-    let saldo = 0;
+    let saldo = "0.00";
     const conSaldo = movimientos.map(({ asiento, linea }) => {
       const mov = cuenta.naturaleza === "debito"
-        ? Number(linea.debito) - Number(linea.credito)
-        : Number(linea.credito) - Number(linea.debito);
-      saldo += mov;
+        ? subtractMoney(linea.debito,linea.credito)
+        : subtractMoney(linea.credito,linea.debito);
+      saldo = addMoney([saldo,mov]);
       return { asiento, linea, saldo };
     });
 
@@ -234,206 +238,13 @@ router.get("/cuentas", requireAccountingLevel(1), requireContableOperativo, asyn
 // ── Reportes nivel 2 (Raíz y superior) ────────────────────────────────────────
 
 // GET /api/contabilidad/balance-prueba?desde=YYYY-MM-DD&hasta=YYYY-MM-DD
-router.get("/balance-prueba", requireAccountingLevel(2), requireContableOperativo, async (req, res) => {
-  try {
-    const hoy = new Date().toISOString().split("T")[0];
-    const desde = (req.query.desde as string | undefined) ?? hoy.slice(0, 7) + "-01";
-    const hasta = (req.query.hasta as string | undefined) ?? hoy;
-
-    const filas = await db
-      .select({
-        codigo: cuentas_contables.codigo,
-        nombre: cuentas_contables.nombre,
-        tipo: cuentas_contables.tipo,
-        naturaleza: cuentas_contables.naturaleza,
-        debitos: sql<string>`COALESCE(SUM(${lineas_asiento.debito}), 0)`,
-        creditos: sql<string>`COALESCE(SUM(${lineas_asiento.credito}), 0)`,
-      })
-      .from(lineas_asiento)
-      .innerJoin(asientos_contables, eq(lineas_asiento.asiento_id, asientos_contables.id))
-      .innerJoin(cuentas_contables, eq(lineas_asiento.cuenta_id, cuentas_contables.id))
-      .where(
-        and(
-          eq(asientos_contables.tenant_id, req.tenantId),
-          gte(asientos_contables.fecha, desde),
-          lte(asientos_contables.fecha, hasta),
-          or(eq(cuentas_contables.tenant_id, req.tenantId), isNull(cuentas_contables.tenant_id)),
-        ),
-      )
-      .groupBy(
-        cuentas_contables.codigo,
-        cuentas_contables.nombre,
-        cuentas_contables.tipo,
-        cuentas_contables.naturaleza,
-      )
-      .orderBy(cuentas_contables.codigo);
-
-    const cuentas = filas.map((f) => {
-      const d = Number(f.debitos);
-      const c = Number(f.creditos);
-      const saldo = f.naturaleza === "debito" ? d - c : c - d;
-      return {
-        codigo: f.codigo,
-        nombre: f.nombre,
-        tipo: f.tipo,
-        naturaleza: f.naturaleza,
-        debitos: d,
-        creditos: c,
-        saldo_debito:  saldo >= 0 && f.naturaleza === "debito"  ? saldo : saldo > 0 ? saldo : 0,
-        saldo_credito: saldo >= 0 && f.naturaleza === "credito" ? saldo : saldo < 0 ? Math.abs(saldo) : 0,
-      };
-    });
-
-    const totalDebitos  = cuentas.reduce((s, f) => s + f.debitos, 0);
-    const totalCreditos = cuentas.reduce((s, f) => s + f.creditos, 0);
-    const totalSaldoD   = cuentas.reduce((s, f) => s + f.saldo_debito, 0);
-    const totalSaldoC   = cuentas.reduce((s, f) => s + f.saldo_credito, 0);
-
-    res.json({
-      desde,
-      hasta,
-      cuentas,
-      totales: { debitos: totalDebitos, creditos: totalCreditos, saldo_debito: totalSaldoD, saldo_credito: totalSaldoC },
-    });
-  } catch (err) {
-    console.error("Error en GET /balance-prueba:", err);
-    res.status(500).json({ error: "Error interno del servidor." });
-  }
-});
+router.get("/balance-prueba", requireAccountingLevel(2), requireContableOperativo, async (req, res) => {try {const report=await financialReport(req.tenantId,'trial',String(req.query.desde??new Date().toISOString().slice(0,7)+'-01'),String(req.query.hasta??new Date().toISOString().slice(0,10)));return res.json(report); }catch(err){return res.status(422).json({error:err instanceof Error?err.message:'Revisión de datos financieros requerida',certified:false});}});
 
 // GET /api/contabilidad/balance-general?corte=YYYY-MM-DD
-router.get("/balance-general", requireAccountingLevel(2), requireContableOperativo, async (req, res) => {
-  try {
-    const corte = (req.query.corte as string | undefined) ?? new Date().toISOString().split("T")[0];
-
-    const filas = await db
-      .select({
-        tipo: cuentas_contables.tipo,
-        codigo: cuentas_contables.codigo,
-        nombre: cuentas_contables.nombre,
-        naturaleza: cuentas_contables.naturaleza,
-        total_debito: sql<string>`COALESCE(SUM(${lineas_asiento.debito}), 0)`,
-        total_credito: sql<string>`COALESCE(SUM(${lineas_asiento.credito}), 0)`,
-      })
-      .from(lineas_asiento)
-      .innerJoin(asientos_contables, eq(lineas_asiento.asiento_id, asientos_contables.id))
-      .innerJoin(cuentas_contables, eq(lineas_asiento.cuenta_id, cuentas_contables.id))
-      .where(
-        and(
-          eq(asientos_contables.tenant_id, req.tenantId),
-          lte(asientos_contables.fecha, corte),
-          or(eq(cuentas_contables.tenant_id, req.tenantId), isNull(cuentas_contables.tenant_id)),
-        ),
-      )
-      .groupBy(
-        cuentas_contables.tipo,
-        cuentas_contables.codigo,
-        cuentas_contables.nombre,
-        cuentas_contables.naturaleza,
-      )
-      .orderBy(cuentas_contables.codigo);
-
-    // Calcular saldos: naturaleza débito → saldo = debito - credito; crédito → credito - debito
-    const conSaldo = filas.map((f) => {
-      const saldo =
-        f.naturaleza === "debito"
-          ? Number(f.total_debito) - Number(f.total_credito)
-          : Number(f.total_credito) - Number(f.total_debito);
-      return { ...f, saldo };
-    });
-
-    const activos = conSaldo.filter((f) => f.tipo === "activo");
-    const pasivos = conSaldo.filter((f) => f.tipo === "pasivo");
-    const patrimonio = conSaldo.filter((f) => f.tipo === "patrimonio");
-
-    res.json({
-      corte,
-      activos,
-      pasivos,
-      patrimonio,
-      totales: {
-        activos: activos.reduce((s, f) => s + f.saldo, 0),
-        pasivos: pasivos.reduce((s, f) => s + f.saldo, 0),
-        patrimonio: patrimonio.reduce((s, f) => s + f.saldo, 0),
-      },
-    });
-  } catch (err) {
-    console.error("Error en GET /balance-general:", err);
-    res.status(500).json({ error: "Error interno del servidor." });
-  }
-});
+router.get("/balance-general", requireAccountingLevel(2), requireContableOperativo, async (req, res) => {try {const report=await financialReport(req.tenantId,'position','0001-01-01',String(req.query.corte??new Date().toISOString().slice(0,10)));return res.json(report); }catch(err){return res.status(422).json({error:err instanceof Error?err.message:'Revisión de datos financieros requerida',certified:false});}});
 
 // GET /api/contabilidad/estado-resultados?desde=YYYY-MM-DD&hasta=YYYY-MM-DD
-router.get("/estado-resultados", requireAccountingLevel(2), requireContableOperativo, async (req, res) => {
-  try {
-    const hoy = new Date().toISOString().split("T")[0];
-    const desde = (req.query.desde as string | undefined) ?? hoy.slice(0, 7) + "-01";
-    const hasta = (req.query.hasta as string | undefined) ?? hoy;
-
-    const filas = await db
-      .select({
-        tipo: cuentas_contables.tipo,
-        codigo: cuentas_contables.codigo,
-        nombre: cuentas_contables.nombre,
-        naturaleza: cuentas_contables.naturaleza,
-        total_debito: sql<string>`COALESCE(SUM(${lineas_asiento.debito}), 0)`,
-        total_credito: sql<string>`COALESCE(SUM(${lineas_asiento.credito}), 0)`,
-      })
-      .from(lineas_asiento)
-      .innerJoin(asientos_contables, eq(lineas_asiento.asiento_id, asientos_contables.id))
-      .innerJoin(cuentas_contables, eq(lineas_asiento.cuenta_id, cuentas_contables.id))
-      .where(
-        and(
-          eq(asientos_contables.tenant_id, req.tenantId),
-          gte(asientos_contables.fecha, desde),
-          lte(asientos_contables.fecha, hasta),
-          or(eq(cuentas_contables.tenant_id, req.tenantId), isNull(cuentas_contables.tenant_id)),
-          // Solo cuentas de resultado
-          sql`${cuentas_contables.tipo} IN ('ingreso', 'costo', 'gasto')`,
-        ),
-      )
-      .groupBy(
-        cuentas_contables.tipo,
-        cuentas_contables.codigo,
-        cuentas_contables.nombre,
-        cuentas_contables.naturaleza,
-      )
-      .orderBy(cuentas_contables.codigo);
-
-    const ingresos = filas
-      .filter((f) => f.tipo === "ingreso")
-      .map((f) => ({ ...f, saldo: Number(f.total_credito) - Number(f.total_debito) }));
-
-    const costos = filas
-      .filter((f) => f.tipo === "costo")
-      .map((f) => ({ ...f, saldo: Number(f.total_debito) - Number(f.total_credito) }));
-
-    const gastos = filas
-      .filter((f) => f.tipo === "gasto")
-      .map((f) => ({ ...f, saldo: Number(f.total_debito) - Number(f.total_credito) }));
-
-    const totalIngresos = ingresos.reduce((s, f) => s + f.saldo, 0);
-    const totalCostos = costos.reduce((s, f) => s + f.saldo, 0);
-    const totalGastos = gastos.reduce((s, f) => s + f.saldo, 0);
-
-    res.json({
-      periodo: { desde, hasta },
-      ingresos,
-      costos,
-      gastos,
-      totales: {
-        ingresos: totalIngresos,
-        costos: totalCostos,
-        gastos: totalGastos,
-        utilidad_bruta: totalIngresos - totalCostos,
-        utilidad_neta: totalIngresos - totalCostos - totalGastos,
-      },
-    });
-  } catch (err) {
-    console.error("Error en GET /estado-resultados:", err);
-    res.status(500).json({ error: "Error interno del servidor." });
-  }
-});
+router.get("/estado-resultados", requireAccountingLevel(2), requireContableOperativo, async (req, res) => {try {const report=await financialReport(req.tenantId,'income',String(req.query.desde??new Date().toISOString().slice(0,7)+'-01'),String(req.query.hasta??new Date().toISOString().slice(0,10)));return res.json(report); }catch(err){return res.status(422).json({error:err instanceof Error?err.message:'Revisión de datos financieros requerida',certified:false});}});
 
 // ── Períodos contables ────────────────────────────────────────────────────────
 
@@ -615,8 +426,8 @@ router.get("/exportar/diario", requireAccountingLevel(1), requireContableOperati
       "Cuenta código":  f.cuenta_codigo,
       "Cuenta nombre":  f.cuenta_nombre,
       "Detalle línea":  f.linea_descripcion ?? "",
-      "Débito":         Number(f.debito),
-      "Crédito":        Number(f.credito),
+      "Débito":         f.debito,
+      "Crédito":        f.credito,
     }));
 
     const wb = XLSX.utils.book_new();
@@ -631,175 +442,13 @@ router.get("/exportar/diario", requireAccountingLevel(1), requireContableOperati
 });
 
 // GET /api/contabilidad/exportar/balance?corte=
-router.get("/exportar/balance", requireAccountingLevel(2), requireContableOperativo, async (req, res) => {
-  try {
-    const corte = (req.query.corte as string | undefined) ?? new Date().toISOString().split("T")[0];
-
-    const filas = await db
-      .select({
-        tipo: cuentas_contables.tipo,
-        codigo: cuentas_contables.codigo,
-        nombre: cuentas_contables.nombre,
-        naturaleza: cuentas_contables.naturaleza,
-        total_debito: sql<string>`COALESCE(SUM(${lineas_asiento.debito}), 0)`,
-        total_credito: sql<string>`COALESCE(SUM(${lineas_asiento.credito}), 0)`,
-      })
-      .from(lineas_asiento)
-      .innerJoin(asientos_contables, eq(lineas_asiento.asiento_id, asientos_contables.id))
-      .innerJoin(cuentas_contables, eq(lineas_asiento.cuenta_id, cuentas_contables.id))
-      .where(and(eq(asientos_contables.tenant_id, req.tenantId), lte(asientos_contables.fecha, corte), or(eq(cuentas_contables.tenant_id, req.tenantId), isNull(cuentas_contables.tenant_id))))
-      .groupBy(cuentas_contables.tipo, cuentas_contables.codigo, cuentas_contables.nombre, cuentas_contables.naturaleza)
-      .orderBy(cuentas_contables.codigo);
-
-    const data = filas.map((f) => {
-      const saldo = f.naturaleza === "debito"
-        ? Number(f.total_debito) - Number(f.total_credito)
-        : Number(f.total_credito) - Number(f.total_debito);
-      return {
-        "Tipo":    f.tipo.charAt(0).toUpperCase() + f.tipo.slice(1),
-        "Código":  f.codigo,
-        "Cuenta":  f.nombre,
-        "Débitos": Number(f.total_debito),
-        "Créditos": Number(f.total_credito),
-        "Saldo":   saldo,
-      };
-    });
-
-    const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.json_to_sheet(data);
-    ws["!cols"] = [12, 8, 35, 14, 14, 14].map((w) => ({ wch: w }));
-    XLSX.utils.book_append_sheet(wb, ws, "Balance General");
-    enviarExcel(res, wb, `balance_general_${corte}.xlsx`);
-  } catch (err) {
-    console.error("Error en GET /exportar/balance:", err);
-    res.status(500).json({ error: "Error interno del servidor." });
-  }
-});
+router.get("/exportar/balance", requireAccountingLevel(2), requireContableOperativo, async (req, res) => {try {const report=await financialReport(req.tenantId,'position','0001-01-01',String(req.query.corte??new Date().toISOString().slice(0,10)));const r=report as any;const rows=r.cuentas??[...(r.activos??[]),...(r.pasivos??[]),...(r.patrimonio??[]),...(r.ingresos??[]),...(r.costos??[]),...(r.gastos??[])];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Reporte decimal exacto');return enviarExcel(res,wb,'position_decimal.xlsx'); }catch(err){return res.status(422).json({error:err instanceof Error?err.message:'Revisión de datos financieros requerida',certified:false});}});
 
 // GET /api/contabilidad/exportar/estado-resultados?desde=&hasta=
-router.get("/exportar/estado-resultados", requireAccountingLevel(2), requireContableOperativo, async (req, res) => {
-  try {
-    const hoy = new Date().toISOString().split("T")[0];
-    const desde = (req.query.desde as string | undefined) ?? hoy.slice(0, 7) + "-01";
-    const hasta = (req.query.hasta as string | undefined) ?? hoy;
-
-    const filas = await db
-      .select({
-        tipo: cuentas_contables.tipo,
-        codigo: cuentas_contables.codigo,
-        nombre: cuentas_contables.nombre,
-        naturaleza: cuentas_contables.naturaleza,
-        total_debito: sql<string>`COALESCE(SUM(${lineas_asiento.debito}), 0)`,
-        total_credito: sql<string>`COALESCE(SUM(${lineas_asiento.credito}), 0)`,
-      })
-      .from(lineas_asiento)
-      .innerJoin(asientos_contables, eq(lineas_asiento.asiento_id, asientos_contables.id))
-      .innerJoin(cuentas_contables, eq(lineas_asiento.cuenta_id, cuentas_contables.id))
-      .where(and(eq(asientos_contables.tenant_id, req.tenantId), gte(asientos_contables.fecha, desde), lte(asientos_contables.fecha, hasta), or(eq(cuentas_contables.tenant_id, req.tenantId), isNull(cuentas_contables.tenant_id)), sql`${cuentas_contables.tipo} IN ('ingreso', 'costo', 'gasto')`))
-      .groupBy(cuentas_contables.tipo, cuentas_contables.codigo, cuentas_contables.nombre, cuentas_contables.naturaleza)
-      .orderBy(cuentas_contables.codigo);
-
-    const conSaldo = filas.map((f) => {
-      const saldo = f.tipo === "ingreso"
-        ? Number(f.total_credito) - Number(f.total_debito)
-        : Number(f.total_debito) - Number(f.total_credito);
-      return {
-        "Tipo":    f.tipo.charAt(0).toUpperCase() + f.tipo.slice(1),
-        "Código":  f.codigo,
-        "Cuenta":  f.nombre,
-        "Total":   saldo,
-      };
-    });
-
-    const totalIngresos = conSaldo.filter((f) => f["Tipo"] === "Ingreso").reduce((s, f) => s + f["Total"], 0);
-    const totalCostos = conSaldo.filter((f) => f["Tipo"] === "Costo").reduce((s, f) => s + f["Total"], 0);
-    const totalGastos = conSaldo.filter((f) => f["Tipo"] === "Gasto").reduce((s, f) => s + f["Total"], 0);
-
-    const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.json_to_sheet(conSaldo);
-    ws["!cols"] = [10, 8, 35, 14].map((w) => ({ wch: w }));
-
-    // Fila de utilidad neta al final
-    const resumen = [
-      { "Tipo": "", "Código": "", "Cuenta": "Total Ingresos", "Total": totalIngresos },
-      { "Tipo": "", "Código": "", "Cuenta": "Total Costos", "Total": -totalCostos },
-      { "Tipo": "", "Código": "", "Cuenta": "Total Gastos", "Total": -totalGastos },
-      { "Tipo": "", "Código": "", "Cuenta": "UTILIDAD NETA", "Total": totalIngresos - totalCostos - totalGastos },
-    ];
-    const wsResumen = XLSX.utils.json_to_sheet(resumen);
-    XLSX.utils.book_append_sheet(wb, ws, "Estado de Resultados");
-    XLSX.utils.book_append_sheet(wb, wsResumen, "Resumen");
-
-    enviarExcel(res, wb, `estado_resultados_${desde}_${hasta}.xlsx`);
-  } catch (err) {
-    console.error("Error en GET /exportar/estado-resultados:", err);
-    res.status(500).json({ error: "Error interno del servidor." });
-  }
-});
+router.get("/exportar/estado-resultados", requireAccountingLevel(2), requireContableOperativo, async (req, res) => {try {const report=await financialReport(req.tenantId,'income',String(req.query.desde??new Date().toISOString().slice(0,7)+'-01'),String(req.query.hasta??new Date().toISOString().slice(0,10)));const r=report as any;const rows=r.cuentas??[...(r.activos??[]),...(r.pasivos??[]),...(r.patrimonio??[]),...(r.ingresos??[]),...(r.costos??[]),...(r.gastos??[])];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Reporte decimal exacto');return enviarExcel(res,wb,'income_decimal.xlsx'); }catch(err){return res.status(422).json({error:err instanceof Error?err.message:'Revisión de datos financieros requerida',certified:false});}});
 
 // GET /api/contabilidad/exportar/balance-prueba?desde=&hasta=
-router.get("/exportar/balance-prueba", requireAccountingLevel(2), requireContableOperativo, async (req, res) => {
-  try {
-    const hoy = new Date().toISOString().split("T")[0];
-    const desde = (req.query.desde as string | undefined) ?? hoy.slice(0, 7) + "-01";
-    const hasta = (req.query.hasta as string | undefined) ?? hoy;
-
-    const filas = await db
-      .select({
-        codigo: cuentas_contables.codigo,
-        nombre: cuentas_contables.nombre,
-        tipo: cuentas_contables.tipo,
-        naturaleza: cuentas_contables.naturaleza,
-        debitos: sql<string>`COALESCE(SUM(${lineas_asiento.debito}), 0)`,
-        creditos: sql<string>`COALESCE(SUM(${lineas_asiento.credito}), 0)`,
-      })
-      .from(lineas_asiento)
-      .innerJoin(asientos_contables, eq(lineas_asiento.asiento_id, asientos_contables.id))
-      .innerJoin(cuentas_contables, eq(lineas_asiento.cuenta_id, cuentas_contables.id))
-      .where(
-        and(
-          eq(asientos_contables.tenant_id, req.tenantId),
-          gte(asientos_contables.fecha, desde),
-          lte(asientos_contables.fecha, hasta),
-          or(eq(cuentas_contables.tenant_id, req.tenantId), isNull(cuentas_contables.tenant_id)),
-        ),
-      )
-      .groupBy(cuentas_contables.codigo, cuentas_contables.nombre, cuentas_contables.tipo, cuentas_contables.naturaleza)
-      .orderBy(cuentas_contables.codigo);
-
-    const data = filas.map((f) => {
-      const d = Number(f.debitos);
-      const c = Number(f.creditos);
-      const saldoD = f.naturaleza === "debito" && d >= c ? d - c : 0;
-      const saldoC = f.naturaleza === "credito" && c >= d ? c - d : f.naturaleza === "debito" && c > d ? c - d : 0;
-      return {
-        "Código":         f.codigo,
-        "Cuenta":         f.nombre,
-        "Tipo":           f.tipo.charAt(0).toUpperCase() + f.tipo.slice(1),
-        "Naturaleza":     f.naturaleza === "debito" ? "Débito" : "Crédito",
-        "Total débitos":  d,
-        "Total créditos": c,
-        "Saldo débito":   saldoD,
-        "Saldo crédito":  saldoC,
-      };
-    });
-
-    const totD  = data.reduce((s, r) => s + r["Total débitos"],  0);
-    const totC  = data.reduce((s, r) => s + r["Total créditos"], 0);
-    const totSD = data.reduce((s, r) => s + r["Saldo débito"],   0);
-    const totSC = data.reduce((s, r) => s + r["Saldo crédito"],  0);
-    data.push({ "Código": "TOTAL", "Cuenta": "", "Tipo": "", "Naturaleza": "", "Total débitos": totD, "Total créditos": totC, "Saldo débito": totSD, "Saldo crédito": totSC });
-
-    const wb = XLSX.utils.book_new();
-    const ws = XLSX.utils.json_to_sheet(data);
-    ws["!cols"] = [8, 35, 12, 10, 14, 14, 14, 14].map((w) => ({ wch: w }));
-    XLSX.utils.book_append_sheet(wb, ws, "Balance de Prueba");
-    enviarExcel(res, wb, `balance_prueba_${desde}_${hasta}.xlsx`);
-  } catch (err) {
-    console.error("Error en GET /exportar/balance-prueba:", err);
-    res.status(500).json({ error: "Error interno del servidor." });
-  }
-});
+router.get("/exportar/balance-prueba", requireAccountingLevel(2), requireContableOperativo, async (req, res) => {try {const report=await financialReport(req.tenantId,'trial',String(req.query.desde??new Date().toISOString().slice(0,7)+'-01'),String(req.query.hasta??new Date().toISOString().slice(0,10)));const r=report as any;const rows=r.cuentas??[...(r.activos??[]),...(r.pasivos??[]),...(r.patrimonio??[]),...(r.ingresos??[]),...(r.costos??[]),...(r.gastos??[])];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Reporte decimal exacto');return enviarExcel(res,wb,'trial_decimal.xlsx'); }catch(err){return res.status(422).json({error:err instanceof Error?err.message:'Revisión de datos financieros requerida',certified:false});}});
 
 // GET /api/contabilidad/exportar/mayor/:codigo?desde=&hasta=
 router.get("/exportar/mayor/:codigo", requireAccountingLevel(1), requireContableOperativo, async (req, res) => {
@@ -830,18 +479,18 @@ router.get("/exportar/mayor/:codigo", requireAccountingLevel(1), requireContable
       .where(and(...condiciones))
       .orderBy(asientos_contables.fecha);
 
-    let saldo = 0;
+    let saldo = "0.00";
     const data = movimientos.map(({ asiento, linea }) => {
       const mov = cuenta.naturaleza === "debito"
-        ? Number(linea.debito) - Number(linea.credito)
-        : Number(linea.credito) - Number(linea.debito);
-      saldo += mov;
+        ? subtractMoney(linea.debito,linea.credito)
+        : subtractMoney(linea.credito,linea.debito);
+      saldo = addMoney([saldo,mov]);
       return {
         "Fecha": asiento.fecha,
         "Asiento": asiento.numero,
         "Descripción": asiento.descripcion ?? "",
-        "Débito": Number(linea.debito),
-        "Crédito": Number(linea.credito),
+        "Débito": linea.debito,
+        "Crédito": linea.credito,
         "Saldo": saldo,
       };
     });
@@ -980,6 +629,7 @@ router.patch("/plan-cuentas/:id", requireAccountingLevel(1), requireContableOper
 // POST /api/contabilidad/cierre-anual
 // Cierra el ejercicio anual: crea asiento de cierre de cuentas de resultado.
 // Solo admins. El año debe tener todos los períodos mensuales cerrados.
+router.post('/cierre-anual/simular',requireAccountingLevel(1),requireContableOperativo,async(req,res)=>{try{return res.json(await previewAnnualClose(req.tenantId,Number(req.body.ano),req.body.cuenta_patrimonio_id));}catch(err){return res.status(422).json({error:err instanceof Error?err.message:'No se pudo simular',execution_enabled:false});}});
 router.post("/cierre-anual", requireAccountingLevel(1), requireContableOperativo, async (req, res) => {
  return res.status(409).json({error:"El cierre anual requiere validación especializada de cuentas de resultado, costos y períodos cerrados. No se modificó el libro.",code:"ACCOUNTING_POLICY_REVIEW_REQUIRED"});
 });

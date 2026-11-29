@@ -1,3 +1,4 @@
+import {startFinancialIntent} from '../lib/api';
 ﻿import { useEffect, useState, type ReactNode } from "react";
 import { apiFetch, ApiError, cop, descargarExcel } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -33,7 +34,7 @@ interface Cuenta {
 interface Movimiento {
   asiento: { id: string; numero: string; fecha: string; descripcion: string };
   linea: { debito: string; credito: string };
-  saldo: number;
+  saldo: string;
 }
 
 interface MayorResp {
@@ -48,7 +49,7 @@ interface CuentaSaldo {
   naturaleza: string;
   total_debito: string;
   total_credito: string;
-  saldo: number;
+  saldo: string;
 }
 
 interface BalanceResp {
@@ -56,7 +57,8 @@ interface BalanceResp {
   activos: CuentaSaldo[];
   pasivos: CuentaSaldo[];
   patrimonio: CuentaSaldo[];
-  totales: { activos: number; pasivos: number; patrimonio: number };
+  resultado_no_trasladado:string;
+  totales: { activos: string; pasivos: string; patrimonio: string; obligaciones_y_patrimonio:string; diferencia:string };
 }
 
 interface EstadoResultadosResp {
@@ -65,11 +67,11 @@ interface EstadoResultadosResp {
   costos: CuentaSaldo[];
   gastos: CuentaSaldo[];
   totales: {
-    ingresos: number;
-    costos: number;
-    gastos: number;
-    utilidad_bruta: number;
-    utilidad_neta: number;
+    ingresos: string;
+    costos: string;
+    gastos: string;
+    utilidad_bruta: string;
+    utilidad_neta: string;
   };
 }
 
@@ -201,6 +203,7 @@ export function Contabilidad() {
         }),
       });
       setAjusteMensaje(resp.mensaje);
+      startFinancialIntent("/api/contabilidad/asientos");
       setDescripcionAjuste("");
       setLineasAjuste([{ cuenta_id: "", descripcion: "", debito: "", credito: "" }, { cuenta_id: "", descripcion: "", debito: "", credito: "" }]);
     } catch (err) {
@@ -447,8 +450,8 @@ export function Contabilidad() {
                     <td className="px-6 py-3 text-right">
                       {Number(m.linea.credito) > 0 ? cop(m.linea.credito) : "—"}
                     </td>
-                    <td className={`px-6 py-3 text-right font-medium ${m.saldo >= 0 ? "text-gray-900" : "text-red-600"}`}>
-                      {cop(Math.abs(m.saldo))}{m.saldo < 0 ? " CR" : ""}
+                    <td className={`px-6 py-3 text-right font-medium ${Number(m.saldo) >= 0 ? "text-gray-900" : "text-red-600"}`}>
+                      {cop(Math.abs(Number(m.saldo)))}{Number(m.saldo) < 0 ? " CR" : ""}
                     </td>
                   </tr>
                 ))}
@@ -465,7 +468,7 @@ export function Contabilidad() {
       )}
       {tab === "balance" && balance && (
         <div className="space-y-6">
-          <p className="text-sm text-gray-500">Fecha de corte: <strong>{balance.corte}</strong></p>
+          <p className="text-sm text-gray-500">Fecha de corte: <strong>{balance.corte}</strong></p><p className="text-sm text-gray-500">Resultado pendiente de traslado a patrimonio: {cop(balance.resultado_no_trasladado)}. Informe sin certificación contable.</p>
 
           <div className="grid gap-6 md:grid-cols-2">
             {/* Activos */}
@@ -496,11 +499,11 @@ export function Contabilidad() {
           <div className="rounded-lg bg-gray-50 border border-gray-200 p-4 flex items-center justify-between">
             <span className="font-medium text-gray-700">Activos = Pasivos + Patrimonio</span>
             <span className={`font-semibold ${
-              Math.abs(balance.totales.activos - balance.totales.pasivos - balance.totales.patrimonio) < 1
+              balance.totales.diferencia==='0.00'
                 ? "text-green-700"
                 : "text-red-600"
             }`}>
-              {cop(balance.totales.activos)} = {cop(balance.totales.pasivos + balance.totales.patrimonio)}
+              {cop(balance.totales.activos)} = {cop(balance.totales.obligaciones_y_patrimonio)}
             </span>
           </div>
         </div>
@@ -541,7 +544,7 @@ export function Contabilidad() {
           <div className="rounded-lg border border-gray-200 overflow-hidden">
             <div className="flex justify-between items-center px-5 py-3 bg-gray-50 border-b">
               <span className="text-sm font-medium text-gray-600">Utilidad bruta</span>
-              <span className={`font-semibold ${estado.totales.utilidad_bruta >= 0 ? "text-green-700" : "text-red-600"}`}>
+              <span className={`font-semibold ${Number(estado.totales.utilidad_bruta) >= 0 ? "text-green-700" : "text-red-600"}`}>
                 {cop(estado.totales.utilidad_bruta)}
               </span>
             </div>
@@ -551,7 +554,7 @@ export function Contabilidad() {
             </div>
             <div className="flex justify-between items-center px-5 py-4 bg-gray-50 border-t border-gray-200">
               <span className="font-semibold text-gray-900">Utilidad neta</span>
-              <span className={`text-lg font-bold ${estado.totales.utilidad_neta >= 0 ? "text-green-700" : "text-red-600"}`}>
+              <span className={`text-lg font-bold ${Number(estado.totales.utilidad_neta) >= 0 ? "text-green-700" : "text-red-600"}`}>
                 {cop(estado.totales.utilidad_neta)}
               </span>
             </div>
@@ -666,7 +669,7 @@ export function Contabilidad() {
   );
 }
 
-function CuentasSaldoTable({ filas, total }: { filas: CuentaSaldo[]; total: number }) {
+function CuentasSaldoTable({ filas, total }: { filas: CuentaSaldo[]; total: string | number }) {
   if (filas.length === 0) return <p className="px-4 py-3 text-sm text-gray-400">Sin movimientos.</p>;
   return (
     <table className="w-full text-sm">

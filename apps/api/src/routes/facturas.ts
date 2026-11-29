@@ -1,3 +1,4 @@
+import {financialProtocol} from "../middleware/financial-protocol.js";
 import {financialOperation} from "../services/financial-operation.service.js";
 import {crearAsientoPagoFactura} from "../services/contabilidad.service.js";
 import {isSubscriptionLimitError} from "../lib/subscription-errors.js";
@@ -156,7 +157,7 @@ router.post("/:id/reenviar", async (req, res) => {
 });
 
 // PATCH /api/facturas/:id/marcar-pagada
-router.patch("/:id/marcar-pagada", async (req, res) => {
+router.patch("/:id/marcar-pagada", financialProtocol, async (req, res) => {
   if (!requireOperadorVentas(req, res)) return;
   if(!["efectivo","banco"].includes(req.body.medio))return res.status(422).json({error:"Selecciona explícitamente efectivo o banco para registrar el recibo."});
   try{

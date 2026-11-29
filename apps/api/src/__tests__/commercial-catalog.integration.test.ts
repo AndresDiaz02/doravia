@@ -1,3 +1,4 @@
+import {legacyTenantFixture,legacyFixtureDb,legacyEntries} from "./helpers/legacy-financial-fixtures.js";
 import express from 'express';
 import { beforeAll, it, expect, describe, vi } from 'vitest';
 import { eq, sql } from 'drizzle-orm';
@@ -10,7 +11,7 @@ describe('COM002 isolated catalog contracts and resource budgets', () => {
     const prefix = 'com002-' + Date.now().toString(36);
     beforeAll(async () => { const u = new URL(process.env.DATABASE_URL!); if (u.hostname !== '127.0.0.1' || !u.pathname.startsWith('/doravia_test_'))
         throw Error('QA database only'); d = await import('@workspace/db'); commercial = await import('../services/commercial-catalog.service.js'); pay = await import('../services/bold-payment-integrity.service.js'); usage = await import('../services/commercial-usage.service.js'); });
-    async function fixture() { const [plan] = await d.db.insert(d.plans).values({ slug: prefix + '-' + seq++, nombre: 'Synthetic historical custom', product: 'erp', accounting_level: 1, features: {}, precio_anual_cop: 1000, precio_mensual_cop: 100, max_usuarios: 3 }).returning(); const [t] = await d.db.insert(d.tenants).values({ nombre: 'Synthetic commercial company', nit: prefix + '-' + seq++, plan_id: plan.id, subscription_model_version: 2, plan_starts_at: new Date(Date.now() - 86400000 * 366), plan_ends_at: new Date(Date.now() - 86400000), onboarding_completado: true }).returning(); return { t, plan }; }
+    async function fixture() { const [plan] = await d.db.insert(d.plans).values({ slug: prefix + '-' + seq++, nombre: 'Synthetic historical custom', product: 'erp', accounting_level: 1, features: {}, precio_anual_cop: 1000, precio_mensual_cop: 100, max_usuarios: 3 }).returning(); const [t] = await legacyTenantFixture(d.db.insert(d.tenants).values({ nombre: 'Synthetic commercial company', nit: prefix + '-' + seq++, plan_id: plan.id, subscription_model_version: 2, plan_starts_at: new Date(Date.now() - 86400000 * 366), plan_ends_at: new Date(Date.now() - 86400000), onboarding_completado: true }).returning()); return { t, plan }; }
     async function readiness(on: boolean) { const keys = [...new Set(['catalog_release', ...C.offers.flatMap(p => [...p.blockers]), ...C.packages.flatMap(p => [...p.blockers])])]; for (const k of keys)
         await d.db.execute(sql `INSERT INTO commercial_readiness(key,enabled,evidence) VALUES(${k},${on},'Synthetic QA approval, never production') ON CONFLICT(key) DO UPDATE SET enabled=EXCLUDED.enabled,evidence=EXCLUDED.evidence`); }
     async function payment(id: unknown) { return (await d.db.select().from(d.bold_payments).where(eq(d.bold_payments.id, String(id))))[0]; }

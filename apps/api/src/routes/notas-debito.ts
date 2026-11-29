@@ -1,3 +1,5 @@
+import {sql} from 'drizzle-orm';
+import {financialProtocol} from '../middleware/financial-protocol.js';
 import {siguienteNumeroAsiento} from "../services/contabilidad.service.js";
 import { Router } from "express";
 import {
@@ -83,9 +85,11 @@ router.get("/:id", async (req, res) => {
 });
 
 // POST /api/notas-debito/factura/:facturaId
-router.post("/factura/:facturaId", async (req, res) => {
+router.post("/factura/:facturaId", financialProtocol, async (req, res) => {
   if (!requireOperadorVentas(req, res)) return;
   try {
+    const compat=await db.execute(sql`SELECT tenant_id FROM fin002_legacy_compat WHERE tenant_id=${req.tenantId}::uuid AND enabled AND length(trim(evidence))>0`);
+    if(!compat.length||req.header('X-Doravia-Financial-Protocol')==='2')return res.status(409).json({error:'FE001_FISCAL_LOCAL_RECOVERY_REQUIRED',detalle:'La nota fiscal no equivale a una devolución física ni a una reversión local.'});
     const { tipo, motivo, items: itemsInput } = req.body as {
       tipo: string;
       motivo: string;

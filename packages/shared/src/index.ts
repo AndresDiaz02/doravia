@@ -3,3 +3,5 @@ export * from "./errors.js";
 
 export * from "./commercial-catalog.js";
 export * from "./commercial-economics.js";
+
+export * from "./financial-intent.js";

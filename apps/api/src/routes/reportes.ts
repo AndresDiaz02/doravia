@@ -1,3 +1,4 @@
+import {addMoney,subtractMoney} from '../services/financial-reports.service.js';
 import { Router } from "express";
 import { db, facturas, clientes, tenants, resoluciones_dian, gastos, productos, cuentas_bancarias, conciliaciones } from "@workspace/db";
 import { eq, and, gte, lt, lte, sum, count, desc, isNull, inArray, asc } from "drizzle-orm";
@@ -109,7 +110,7 @@ router.get("/comparativo", requireAccountingLevel(3), async (req, res) => {
             lt(facturas.fecha_emision, fin),
           ),
         );
-      return { facturas: r.facturas, total: Number(r.total ?? 0) };
+      return { facturas: r.facturas, total: String(r.total ?? "0.00") };
     }
 
     const inicioMes = new Date(anio, mes - 1, 1);
@@ -128,7 +129,8 @@ router.get("/comparativo", requireAccountingLevel(3), async (req, res) => {
       totalesPeriodo(inicioAnioAnt, finAnioAnt),
     ]);
 
-    function variacion(actual: number, anterior: number) {
+    function variacion(actualValue: number|string, anteriorValue: number|string) {
+      const actual=Number(actualValue),anterior=Number(anteriorValue); // Porcentaje indicativo, no importe contable.
       if (anterior === 0) return actual > 0 ? 100 : 0;
       return Number((((actual - anterior) / anterior) * 100).toFixed(1));
     }
@@ -187,7 +189,7 @@ router.get("/tendencia-12", async (req, res) => {
         periodo: key,
         anio: d.getFullYear(),
         mes: d.getMonth() + 1,
-        total: row ? Number(row.total) : 0,
+        total: row ? String(row.total) : "0.00",
         facturas: row ? row.facturas : 0,
       };
     });
@@ -225,19 +227,19 @@ router.get("/cartera-vencida", async (req, res) => {
       )
       .orderBy(asc(facturas.fecha_vencimiento));
 
-    const aging = { d30: 0, d60: 0, d90: 0, dMas: 0 };
-    let totalVencido = 0;
+    const aging = { d30: "0.00", d60: "0.00", d90: "0.00", dMas: "0.00" };
+    let totalVencido = "0.00";
 
     const detalle = rows.map((f) => {
       const dias = Math.floor(
         (ahora.getTime() - new Date(f.fecha_vencimiento!).getTime()) / 86_400_000,
       );
-      const monto = Number(f.neto_a_pagar || f.total);
-      totalVencido += monto;
-      if (dias <= 30) aging.d30 += monto;
-      else if (dias <= 60) aging.d60 += monto;
-      else if (dias <= 90) aging.d90 += monto;
-      else aging.dMas += monto;
+      const monto = String(f.neto_a_pagar || f.total);
+      totalVencido=addMoney([totalVencido,monto]);
+      if (dias <= 30) aging.d30=addMoney([aging.d30,monto]);
+      else if (dias <= 60) aging.d60=addMoney([aging.d60,monto]);
+      else if (dias <= 90) aging.d90=addMoney([aging.d90,monto]);
+      else aging.dMas=addMoney([aging.dMas,monto]);
       return { ...f, diasVencida: dias, monto };
     });
 
@@ -277,8 +279,8 @@ router.get("/gastos-mes", async (req, res) => {
     res.json({
       periodo: { anio, mes },
       cantidad: Number(totales?.cantidad ?? 0),
-      total: Number(totales?.total ?? 0),
-      pendiente: Number(totales?.pendiente ?? 0),
+      total: String(totales?.total ?? "0.00"),
+      pendiente: String(totales?.pendiente ?? "0.00"),
     });
   } catch (err) {
     console.error("Error en /reportes/gastos-mes:", err);
@@ -373,14 +375,14 @@ router.get("/iva", requireAccountingLevel(2), async (req, res) => {
       const gen  = generadoMap.get(k);
       const des  = descontableMap.get(k);
       const [anioStr, mesStr] = k.split("-");
-      const iva_generado    = Number(gen?.iva_generado    ?? 0);
-      const iva_descontable = Number(des?.iva_descontable ?? 0);
+      const iva_generado    = String(gen?.iva_generado    ?? "0.00");
+      const iva_descontable = String(des?.iva_descontable ?? "0.00");
       return {
         anio:             Number(anioStr),
         mes:              Number(mesStr),
         iva_generado,
         iva_descontable,
-        saldo:            iva_generado - iva_descontable,
+        saldo:            subtractMoney(iva_generado,iva_descontable),
         facturas:         gen?.facturas ?? 0,
         gastos:           des?.gastos_cnt ?? 0,
       };
@@ -388,14 +390,14 @@ router.get("/iva", requireAccountingLevel(2), async (req, res) => {
 
     const totales = periodos.reduce(
       (acc, p) => ({
-        iva_generado:    acc.iva_generado    + p.iva_generado,
-        iva_descontable: acc.iva_descontable + p.iva_descontable,
-        saldo:           acc.saldo           + p.saldo,
+        iva_generado:    addMoney([acc.iva_generado,p.iva_generado]),
+        iva_descontable: addMoney([acc.iva_descontable,p.iva_descontable]),
+        saldo:           addMoney([acc.saldo,p.saldo]),
       }),
-      { iva_generado: 0, iva_descontable: 0, saldo: 0 },
+      { iva_generado: "0.00", iva_descontable: "0.00", saldo: "0.00" },
     );
 
-    res.json({ desde: desdePar, hasta: hastaPar, periodos, totales });
+    res.json({ desde: desdePar, hasta: hastaPar, periodos, totales,precision:"exact_decimal_strings",certified:false,quality:"partial",warning:"Agregación operativa de IVA; requiere validación tributaria y conciliación con notas, retenciones y libro." });
   } catch (err) {
     console.error("Error en /reportes/iva:", err);
     res.status(500).json({ error: "Error al generar reporte de IVA" });
@@ -440,21 +442,21 @@ router.get("/iva/exportar", requireAccountingLevel(2), async (req, res) => {
       const gen = generadoMap.get(k);
       const des = descontableMap.get(k);
       const [anioStr, mesStr] = k.split("-");
-      const iva_gen = Number(gen?.iva_generado ?? 0);
-      const iva_des = Number(des?.iva_descontable ?? 0);
+      const iva_gen = String(gen?.iva_generado ?? "0.00");
+      const iva_des = String(des?.iva_descontable ?? "0.00");
       return {
         "Período": `${MESES[Number(mesStr)] ?? mesStr} ${anioStr}`,
         "IVA generado (ventas)": iva_gen,
         "IVA descontable (gastos)": iva_des,
-        "Saldo IVA a pagar": iva_gen - iva_des,
+        "Saldo IVA a pagar": subtractMoney(iva_gen,iva_des),
         "Facturas": gen?.facturas ?? 0,
         "Gastos": des?.gastos_cnt ?? 0,
       };
     });
 
-    const totG = data.reduce((s, r) => s + r["IVA generado (ventas)"], 0);
-    const totD = data.reduce((s, r) => s + r["IVA descontable (gastos)"], 0);
-    data.push({ "Período": "TOTAL", "IVA generado (ventas)": totG, "IVA descontable (gastos)": totD, "Saldo IVA a pagar": totG - totD, "Facturas": 0, "Gastos": 0 });
+    const totG = addMoney(data.map(r=>r["IVA generado (ventas)"]));
+    const totD = addMoney(data.map(r=>r["IVA descontable (gastos)"]));
+    data.push({ "Período": "TOTAL", "IVA generado (ventas)": totG, "IVA descontable (gastos)": totD, "Saldo IVA a pagar": subtractMoney(totG,totD), "Facturas": 0, "Gastos": 0 });
 
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.json_to_sheet(data);

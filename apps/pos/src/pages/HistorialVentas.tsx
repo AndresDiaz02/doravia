@@ -1,3 +1,4 @@
+import {startFinancialIntent} from '../lib/api';
 import { useCallback, useEffect, useState } from "react";
 import { Search, ChevronRight, X, AlertTriangle, RotateCcw } from "lucide-react";
 import { apiFetch, ApiError, cop } from "../lib/api";
@@ -316,7 +317,7 @@ export default function HistorialVentas({ turnoId }: Props) {
               {detalle.estado !== "anulada" && accion === "ninguna" && (
                 <div className="flex gap-2 pt-1">
                   <button
-                    onClick={() => setAccion("devolver")}
+                    onClick={() => (startFinancialIntent("/api/pos/devoluciones"),setAccion("devolver"))}
                     className="flex-1 rounded-xl border border-orange-200 py-2.5 text-sm font-medium text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-950/30 transition-colors flex items-center justify-center gap-1.5"
                   >
                     <RotateCcw className="h-3.5 w-3.5" /> Devolución

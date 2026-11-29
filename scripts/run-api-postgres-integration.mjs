@@ -92,6 +92,9 @@ for (const args of [
   ["--filter", "@workspace/db", "migrate"],
   ["--filter", "@workspace/api", "exec", "vitest", "run", "--config", "vitest.integration.config.ts"],
 ]) {
+  if(args.includes("vitest")){
+    const fixtures=postgres(databaseUrl,{max:1});try{await fixtures.unsafe("DO $$ BEGIN IF NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='fin002_legacy_loader') THEN CREATE ROLE fin002_legacy_loader NOLOGIN;END IF;END $$");await fixtures.unsafe("GRANT USAGE ON SCHEMA public TO fin002_legacy_loader; GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO fin002_legacy_loader; GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA public TO fin002_legacy_loader");}finally{await fixtures.end();}
+  }
   // Windows no puede ejecutar directamente archivos .cmd con spawnSync. Se
   // invoca cmd.exe explícitamente con argumentos constantes, en lugar de usar
   // shell:true (que concatena argumentos y emite una advertencia de seguridad).

@@ -1,3 +1,4 @@
+import {startFinancialIntent} from "../lib/api";
 import { useEffect, useState, useRef, useCallback } from "react";
 import { Search, X, Plus, Minus, Trash2, Pause, Clock, Package, User, Percent, Printer, MessageCircle, Scale, Wifi, WifiOff, Star, Banknote, CreditCard, Landmark, Smartphone } from "lucide-react";
 import { TutorialOverlay } from "../components/TutorialOverlay";
@@ -466,7 +467,7 @@ export default function Venta({ turnoId, cajaId, cajaNombre, cajaConfig, onCerra
       setError("Estás sin conexión. El carrito está guardado; reconéctate para validar inventario y registrar el cobro.");
       return;
     }
-    ventaIdempotencyKeyRef.current = crypto.randomUUID();
+    ventaIdempotencyKeyRef.current = startFinancialIntent("/api/pos/ventas");
     // El valor recibido solo es necesario cuando se desea calcular vuelto.
     // Sin ese dato, el cobro se registra por el total de la venta.
     setMontoRecibido("");
@@ -537,7 +538,6 @@ export default function Venta({ turnoId, cajaId, cajaNombre, cajaConfig, onCerra
       const pagosRegistrados = pagos ?? [{ metodo_pago: metodoPago, monto: totalCarrito }];
       const venta = await apiFetch<{ numero: string; total: string }>("/api/pos/ventas", {
         method: "POST",
-        headers: { "Idempotency-Key": ventaIdempotencyKeyRef.current ?? crypto.randomUUID() },
         body: JSON.stringify({
           turno_id: turnoId,
           caja_id: cajaId,

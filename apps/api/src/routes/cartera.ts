@@ -1,3 +1,4 @@
+import {addMoney,subtractMoney} from '../services/financial-reports.service.js';
 import { Router } from "express";
 import { db, facturas, clientes } from "@workspace/db";
 import { eq, and, desc, isNull, lt, gte, sql } from "drizzle-orm";
@@ -76,22 +77,22 @@ router.get("/aging", async (req, res) => {
     });
 
     // Totales por bucket
-    const buckets: Record<BucketAging, { count: number; total: number }> = {
-      al_dia:  { count: 0, total: 0 },
-      "1_30":  { count: 0, total: 0 },
-      "31_60": { count: 0, total: 0 },
-      "61_90": { count: 0, total: 0 },
-      mas_90:  { count: 0, total: 0 },
+    const buckets: Record<BucketAging, { count: number; total: string }> = {
+      al_dia:  { count: 0, total: "0.00" },
+      "1_30":  { count: 0, total: "0.00" },
+      "31_60": { count: 0, total: "0.00" },
+      "61_90": { count: 0, total: "0.00" },
+      mas_90:  { count: 0, total: "0.00" },
     };
     for (const f of facturasMapeadas) {
       buckets[f.bucket].count++;
-      buckets[f.bucket].total += Number(f.saldo);
+      buckets[f.bucket].total = addMoney([buckets[f.bucket].total,f.saldo]);
     }
 
-    res.json({
+    res.json({precision:"exact_decimal_strings",quality:"partial",certified:false,limitations:["Saldo completo: pagos parciales, anticipos, notas y retenciones requieren auxiliar conciliado."],
       facturas: facturasMapeadas,
       resumen: buckets,
-      total_cartera: facturasMapeadas.reduce((s, f) => s + Number(f.saldo), 0),
+      total_cartera: addMoney(facturasMapeadas.map(f=>f.saldo)),
     });
   } catch (err) {
     console.error("Error en GET /aging:", err);
@@ -128,15 +129,15 @@ router.get("/estado-cuenta/:clienteId", async (req, res) => {
 
     const totalFacturado = facturasCliente
       .filter((f) => f.estado === "aceptada")
-      .reduce((s, f) => s + Number(f.total), 0);
+      .reduce((s, f) => addMoney([s,f.total]), "0.00");
 
     const totalPagado = facturasCliente
       .filter((f) => f.pagada_at !== null)
-      .reduce((s, f) => s + Number(f.total), 0);
+      .reduce((s, f) => addMoney([s,f.total]), "0.00");
 
-    const saldoPendiente = totalFacturado - totalPagado;
+    const saldoPendiente = subtractMoney(totalFacturado,totalPagado);
 
-    res.json({
+    res.json({precision:"exact_decimal_strings",quality:"partial",certified:false,limitations:["Saldo completo: pagos parciales, anticipos, notas y retenciones requieren auxiliar conciliado."],
       cliente,
       facturas: facturasCliente,
       resumen: {
@@ -202,10 +203,10 @@ router.get("/resumen", async (req, res) => {
       .orderBy(sql`SUM(${facturas.total}) DESC`)
       .limit(10);
 
-    res.json({
-      total_cartera: Number(totales?.total_cartera ?? 0),
+    res.json({precision:"exact_decimal_strings",quality:"partial",certified:false,limitations:["Saldo completo: pagos parciales, anticipos, notas y retenciones requieren auxiliar conciliado."],
+      total_cartera: String(totales?.total_cartera ?? "0.00"),
       facturas_pendientes: Number(totales?.count ?? 0),
-      total_vencida: Number(vencida?.total_vencida ?? 0),
+      total_vencida: String(vencida?.total_vencida ?? "0.00"),
       facturas_vencidas: Number(vencida?.count_vencida ?? 0),
       top_deudores: porCliente,
     });

@@ -1,3 +1,4 @@
+import {legacyTenantFixture,legacyFixtureDb,legacyEntries} from "./helpers/legacy-financial-fixtures.js";
 import express from "express";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -34,10 +35,10 @@ describe("SEC-004 tenant-owned relationships (PostgreSQL)", () => {
     const unique = `s4-${Date.now().toString(36)}`;
     const [p] = await d.db.insert(d.plans).values({ slug: unique, nombre: "SEC004 fixture", accounting_level: 4, features: { inventario: true, pos: true, pos_multi_caja: true }, precio_anual_cop: 0 }).returning(); planId = p.id;
     for (let i = 0; i < 2; i++) {
-      const [t] = await d.db.insert(d.tenants).values({ nombre: `SEC004-${i}`, nit: `${unique}-${i}`, plan_id: planId, plan_starts_at: new Date(), plan_ends_at: new Date(Date.now() + 86400000), onboarding_completado: true, pos_config: { permitir_inventario_negativo: true } }).returning(); tenant.push(t.id);
+      const [t] = await legacyTenantFixture(d.db.insert(d.tenants).values({ nombre: `SEC004-${i}`, nit: `${unique}-${i}`, plan_id: planId, plan_starts_at: new Date(), plan_ends_at: new Date(Date.now() + 86400000), onboarding_completado: true, pos_config: { permitir_inventario_negativo: true } }).returning()); tenant.push(t.id);
       const [u] = await d.db.insert(d.users).values({ tenant_id: t.id, email: `${unique}-${i}@example.invalid`, nombre: "Fixture", role: "admin", password_hash: "not-a-real-password" }).returning(); user.push(u.id);
       const [c] = await d.db.insert(d.clientes).values({ tenant_id: t.id, nombre: `Private client ${i}`, tipo_persona: "juridica", tipo_documento: "NIT", numero_documento: `${unique}-${i}` }).returning(); client.push(c.id);
-      const [pr] = await d.db.insert(d.productos).values({ tenant_id: t.id, nombre: `Private product ${i}`, codigo: `${unique}-${i}`, precio_base: "100", precio_venta: "100", stock_actual: "100" }).returning(); product.push(pr.id);
+      const [pr] = await d.db.insert(d.productos).values({ tenant_id: t.id, nombre: `Private product ${i}`, codigo: `${unique}-${i}`, precio_base: "100", costo_adquisicion:"10", precio_venta: "100", stock_actual: "100" }).returning(); product.push(pr.id);
       const [w] = await d.db.insert(d.bodegas).values({ tenant_id: t.id, nombre: `Warehouse ${i}` }).returning(); warehouse.push(w.id);
       const [ca] = await d.db.insert(d.cajas_pos).values({ tenant_id: t.id, nombre: `Cash ${i}` }).returning(); cash.push(ca.id);
       const [r] = await d.db.insert(d.resoluciones_dian).values({ tenant_id: t.id, numero_resolucion: `${unique}-${i}`, fecha_resolucion: "2026-01-01", prefijo: "S4", consecutivo_desde: 1, consecutivo_hasta: 10000, consecutivo_actual: 1, fecha_desde: "2026-01-01", fecha_hasta: "2030-12-31" }).returning(); resolution.push(r.id);
@@ -49,7 +50,7 @@ describe("SEC-004 tenant-owned relationships (PostgreSQL)", () => {
       const [center] = await d.db.insert(d.centros_costos).values({ tenant_id: tenant[i], codigo: "S4", nombre: `Center ${i}` }).returning(); remember("centros_costos", center.id);
       const [account] = await d.db.insert(d.cuentas_contables).values({ tenant_id: tenant[i], codigo: "9999", nombre: `Private account ${i}`, tipo: "activo", naturaleza: "debito", nivel: 4 }).returning(); remember("cuentas_contables", account.id);
       for (const codigo of ["1105", "1110", "1305", "4135", "2408", "2410", "1435", "6135"]) await d.db.insert(d.cuentas_contables).values({ tenant_id: tenant[i], codigo, nombre: `PUC ${codigo}`, tipo: "activo", naturaleza: "debito", nivel: 4 });
-      const [entry] = await d.db.insert(d.asientos_contables).values({ tenant_id: tenant[i], numero: "S4-BASE", fecha: "2026-11-26", descripcion: "Fixture", origen: "manual" }).returning(); remember("asientos_contables", entry.id);
+      const [entry] = await legacyFixtureDb().insert(d.asientos_contables).values(legacyEntries({ tenant_id: tenant[i], numero: "S4-BASE", fecha: "2026-11-26", descripcion: "Fixture", origen: "manual" })).returning(); remember("asientos_contables", entry.id);
       const [inv] = await d.db.insert(d.facturas).values({ tenant_id: tenant[i], cliente_id: client[i], resolucion_id: resolution[i], bodega_id: warehouse[i], prefijo: "S4", consecutivo: 200, numero: `S4-${i}-BASE`, estado: "aceptada", fecha_emision: new Date(), subtotal: "100", iva_total: "0", total: "100", asiento_id: entry.id }).returning(); remember("facturas", inv.id);
       const [shift] = await d.db.insert(d.turnos_pos).values({ tenant_id: tenant[i], caja_id: cash[i], bodega_id: warehouse[i], usuario_id: user[i] }).returning(); remember("turnos_pos", shift.id);
       const [sale] = await d.db.insert(d.ventas_pos).values({ tenant_id: tenant[i], caja_id: cash[i], turno_id: shift.id, cliente_id: client[i], numero: "S4-BASE", consecutivo: 200, subtotal: "100", total: "100", asiento_id: entry.id }).returning(); remember("ventas_pos", sale.id);
@@ -63,7 +64,7 @@ describe("SEC-004 tenant-owned relationships (PostgreSQL)", () => {
       for (const name of ["notas_credito", "notas_debito"] as const) {
         const [note] = await d.db.insert(d[name]).values({ tenant_id: tenant[i], factura_id: inv.id, cliente_id: client[i], numero: "S4-BASE", consecutivo: 200, tipo: "ajuste", motivo: "Fixture", fecha_emision: new Date(), subtotal: "10", iva_total: "0", total: "10", asiento_id: entry.id }).returning(); remember(name, note.id);
       }
-      const [line] = await d.db.insert(d.lineas_asiento).values({ asiento_id: entry.id, cuenta_id: account.id, debito: "0", credito: "0", centro_costo_id: center.id }).returning(); remember("lineas_asiento", line.id);
+      const [line] = await legacyFixtureDb().insert(d.lineas_asiento).values({ asiento_id: entry.id, cuenta_id: account.id, debito: "0", credito: "0", centro_costo_id: center.id }).returning(); remember("lineas_asiento", line.id);
       const [invoiceItem] = await d.db.insert(d.items_factura).values({ factura_id: inv.id, producto_id: product[i], descripcion: "Fixture", cantidad: "1", precio_unitario: "100", subtotal: "100", iva_valor: "0", total: "100" }).returning(); remember("items_factura", invoiceItem.id);
       const [saleItem] = await d.db.insert(d.items_venta_pos).values({ venta_id: sale.id, producto_id: product[i], descripcion: "Fixture", cantidad: "1", precio_unitario: "100", subtotal: "100", total: "100" }).returning(); remember("items_venta_pos", saleItem.id);
       const [debtItem] = await d.db.insert(d.items_fiado).values({ fiado_id: debt.id, producto_id: product[i], descripcion: "Fixture", cantidad: "1", precio_unitario: "100", total: "100" }).returning(); remember("items_fiado", debtItem.id);
@@ -126,8 +127,8 @@ describe("SEC-004 tenant-owned relationships (PostgreSQL)", () => {
     await d.db.execute(sql`update ${sql.identifier(table)} set ${sql.identifier(column)}=${fixture[target][0]}::uuid where id=${fixture[table][0]}::uuid`);
   });
   it("preserves shared system accounts and immutable ownership", async () => {
-    await d.db.update(d.lineas_asiento).set({ cuenta_id: globalAccount }).where(eq(d.lineas_asiento.id, fixture.lineas_asiento[0]));
-    await d.db.update(d.lineas_asiento).set({ cuenta_id: fixture.cuentas_contables[0] }).where(eq(d.lineas_asiento.id, fixture.lineas_asiento[0]));
+    await legacyFixtureDb().update(d.lineas_asiento).set({ cuenta_id: globalAccount }).where(eq(d.lineas_asiento.id, fixture.lineas_asiento[0]));
+    await legacyFixtureDb().update(d.lineas_asiento).set({ cuenta_id: fixture.cuentas_contables[0] }).where(eq(d.lineas_asiento.id, fixture.lineas_asiento[0]));
     await expect(d.db.update(d.productos).set({tenant_id: tenant[1]}).where(eq(d.productos.id,product[0]))).rejects.toThrow();
     await expect(d.db.update(d.cuentas_contables).set({tenant_id: tenant[0]}).where(eq(d.cuentas_contables.id,globalAccount))).rejects.toThrow();
   });

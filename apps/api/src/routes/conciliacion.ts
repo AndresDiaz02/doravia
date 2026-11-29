@@ -1,3 +1,5 @@
+import {scaled,decimal} from '../lib/valuation-decimal.js';
+import {addMoney,subtractMoney} from '../services/financial-reports.service.js';
 import {cents} from "../lib/money.js";
 import { Router } from "express";
 import multer from "multer";
@@ -318,11 +320,11 @@ router.get("/:id/sugerencias", async (req, res) => {
   const TOLERANCIA_DIAS = 3;
 
   for (const mov of movsBanco) {
-    const montoMov = Number(mov.monto); // positivo=ingreso, negativo=salida
+    const montoMov = scaled(mov.monto,2); // positivo=ingreso, negativo=salida
     for (const { linea, asiento, cuenta: _ } of lineasLibros) {
       // El monto del libro: crédito en 1110 = salida (banco debita), débito en 1110 = ingreso
-      const montoLinea = Number(linea.debito) - Number(linea.credito);
-      if (Math.abs(montoMov - montoLinea) > 0.01) continue; // montos distintos
+      const montoLinea=scaled(linea.debito,2)-scaled(linea.credito,2);
+      if ((montoMov-montoLinea<0n?montoLinea-montoMov:montoMov-montoLinea)>1n) continue; // montos distintos
 
       const diffDias = Math.abs(daysBetween(mov.fecha, asiento.fecha));
       const confianza = diffDias <= TOLERANCIA_DIAS ? "fuerte" : "debil";
@@ -332,13 +334,13 @@ router.get("/:id/sugerencias", async (req, res) => {
         linea_asiento_id: linea.id,
         confianza,
         motivo: diffDias <= TOLERANCIA_DIAS
-          ? `Monto exacto (${formatMonto(montoMov)}) y fecha con diferencia de ${diffDias} día(s)`
-          : `Monto exacto (${formatMonto(montoMov)}) pero diferencia de ${diffDias} días (fuera de tolerancia)`,
+          ? `Monto exacto (${formatMonto(Number(decimal(montoMov)))}) y fecha con diferencia de ${diffDias} día(s)`
+          : `Monto exacto (${formatMonto(Number(decimal(montoMov)))}) pero diferencia de ${diffDias} días (fuera de tolerancia)`,
         mov_fecha: mov.fecha,
         mov_monto: mov.monto,
         mov_descripcion: mov.descripcion,
         linea_fecha: asiento.fecha,
-        linea_monto: String(montoLinea),
+        linea_monto: decimal(montoLinea),
         linea_descripcion: linea.descripcion ?? asiento.descripcion,
         asiento_numero: asiento.numero,
       });
@@ -426,7 +428,7 @@ router.get("/:id/resumen", async (req, res) => {
   if (!conc) return res.status(404).json({ error: "Conciliación no encontrada." });
 
   // Saldo según banco (del extracto importado)
-  const saldoBanco = Number(conc.saldo_final_banco);
+  const saldoBanco = conc.saldo_final_banco;
 
   // Movimientos del banco pendientes (en banco pero sin registro en libros)
   const [resBancoPendiente] = await db
@@ -440,7 +442,7 @@ router.get("/:id/resumen", async (req, res) => {
   const [cuentaB] = await db.select({ cuenta_contable_id: cuentas_bancarias.cuenta_contable_id })
     .from(cuentas_bancarias).where(eq(cuentas_bancarias.id, conc.cuenta_bancaria_id));
 
-  let saldoLibros = 0;
+  let saldoLibros = "0.00";
   let librosPendienteDetalle: { id: string; debito: string; credito: string; descripcion: string | null; fecha: string }[] = [];
 
   if (cuentaB?.cuenta_contable_id) {
@@ -456,7 +458,7 @@ router.get("/:id/resumen", async (req, res) => {
           sql`${asientos_contables.fecha} <= ${conc.fecha_hasta}`
         )
       );
-    saldoLibros = Number(resSaldo.debito) - Number(resSaldo.credito);
+    saldoLibros = subtractMoney(resSaldo.debito,resSaldo.credito);
 
     // Líneas en libros dentro del período no conciliadas (en libros pero sin match bancario)
     librosPendienteDetalle = await db
@@ -479,24 +481,24 @@ router.get("/:id/resumen", async (req, res) => {
       );
   }
 
-  const diferencia = saldoBanco - saldoLibros;
+  const diferencia = subtractMoney(saldoBanco,saldoLibros);
 
   res.json({
     saldo_banco: saldoBanco,
     saldo_libros: saldoLibros,
     diferencia,
-    diferencia_abs: Math.abs(diferencia),
-    cuadrado: Math.abs(diferencia) < 0.01,
+    diferencia_abs: diferencia.replace(/^-/,""),
+    cuadrado: diferencia==="0.00",
     // Movimientos en banco sin registro en libros (típico: comisiones, GMF 4x1000)
     banco_sin_libro: {
       cantidad: bancoPendienteDetalle.length,
-      total: Number(resBancoPendiente.total),
+      total: resBancoPendiente.total,
       detalle: bancoPendienteDetalle,
     },
     // Movimientos en libros sin reflejo en banco (típico: cheques en tránsito, depósitos no acreditados)
     libro_sin_banco: {
       cantidad: librosPendienteDetalle.length,
-      total: librosPendienteDetalle.reduce((s, l) => s + Number(l.debito) - Number(l.credito), 0),
+      total: addMoney(librosPendienteDetalle.map(l=>subtractMoney(l.debito,l.credito))),
       detalle: librosPendienteDetalle,
     },
   });
@@ -512,7 +514,7 @@ router.patch("/:id/cerrar", requireContableOperativo, async (req, res) => {
   if (diferencia === null) {
     return res.status(422).json({ error: "Vincula una cuenta contable a esta cuenta bancaria antes de cerrar la conciliación." });
   }
-  if (Math.abs(diferencia) >= 0.01) {
+  if (diferencia!=="0.00") {
     return res.status(422).json({ error: "No puedes cerrar una conciliación con diferencia pendiente. Registra o concilia los movimientos faltantes." });
   }
 
@@ -534,7 +536,7 @@ async function getConciliacion(id: string, tenantId: string) {
 async function obtenerDiferenciaConciliacion(
   conciliacion: typeof conciliaciones.$inferSelect,
   tenantId: string,
-): Promise<number | null> {
+): Promise<string | null> {
   const [cuenta] = await db
     .select({ cuenta_contable_id: cuentas_bancarias.cuenta_contable_id })
     .from(cuentas_bancarias)
@@ -551,7 +553,7 @@ async function obtenerDiferenciaConciliacion(
       sql`${asientos_contables.fecha} <= ${conciliacion.fecha_hasta}`,
     ));
 
-  return Number(conciliacion.saldo_final_banco) - (Number(saldo.debito) - Number(saldo.credito));
+  return subtractMoney(conciliacion.saldo_final_banco,subtractMoney(saldo.debito,saldo.credito));
 }
 
 function daysBetween(a: string, b: string): number {

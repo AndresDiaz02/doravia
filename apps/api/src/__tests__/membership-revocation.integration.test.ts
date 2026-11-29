@@ -1,3 +1,4 @@
+import {legacyTenantFixture,legacyFixtureDb,legacyEntries} from "./helpers/legacy-financial-fixtures.js";
 import express from "express";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -42,7 +43,7 @@ describe("SEC-003 real sessions and tenant membership (PostgreSQL)", () => {
     const [plan] = await db.insert(plans).values({ slug: unique, nombre: "SEC003 fixture", accounting_level: 1, features: {}, precio_anual_cop: 0 }).returning();
     planId = plan.id;
     for (let i = 0; i < 3; i++) {
-      const [tenant] = await db.insert(tenants).values({ nombre: `SEC003-${i}`, nit: `${unique}-${i}`, plan_id: planId, plan_starts_at: new Date(), plan_ends_at: new Date(Date.now() + 86400_000), onboarding_completado: true }).returning();
+      const [tenant] = await legacyTenantFixture(db.insert(tenants).values({ nombre: `SEC003-${i}`, nit: `${unique}-${i}`, plan_id: planId, plan_starts_at: new Date(), plan_ends_at: new Date(Date.now() + 86400_000), onboarding_completado: true }).returning());
       tenantIds.push(tenant.id);
     }
     email = `${unique}@example.invalid`;

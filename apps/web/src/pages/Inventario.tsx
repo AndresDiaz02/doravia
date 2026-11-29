@@ -1,3 +1,4 @@
+import {startFinancialIntent} from "../lib/api";
 ﻿import { useEffect, useState } from "react";
 import { apiFetch, descargarExcel } from "../lib/api";
 import { Card, CardContent } from "../components/ui/card";
@@ -118,6 +119,7 @@ export default function Inventario() {
   function abrirDialog(tipo: TipoMovimiento) {
     setTipoMovimiento(tipo);
     setForm({ bodega_id: bodegas[0]?.id ?? "", producto_id: "", cantidad: "", costo_unitario: "", observaciones: "" });
+    startFinancialIntent(`/api/inventario/${tipo}`);
     setDialogOpen(true);
   }
 

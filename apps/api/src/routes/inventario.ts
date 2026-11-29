@@ -1,3 +1,6 @@
+import valuationRouter from "./valuation.js";
+import {valuationPolicy,executeValuation} from "../services/valuation.service.js";
+import {financialProtocol} from "../middleware/financial-protocol.js";
 import {financialOperation,type FinancialTx} from "../services/financial-operation.service.js";
 import {verificarPeriodoAbierto} from "../services/contabilidad.service.js";
 import { Router, type Response } from "express";
@@ -6,6 +9,7 @@ import { eq, and, sql, desc, gte } from "drizzle-orm";
 import Anthropic from "@anthropic-ai/sdk";
 
 const router = Router();
+router.use("/valoracion",valuationRouter);
 
 class StockInsuficienteError extends Error {}
 
@@ -189,8 +193,11 @@ router.get("/movimientos", async (req, res) => {
 });
 
 // POST /api/inventario/entrada
-router.post("/entrada", async (req, res) => {
+router.post("/entrada", financialProtocol, async (req, res) => {
   try {
+    const managed=await db.execute(sql`SELECT tenant_id FROM fin002_policies WHERE tenant_id=${req.tenantId}::uuid`);
+    if(managed.length){const result=await executeValuation(req.tenantId,{kind:'receipt',date:req.body.fecha??new Date().toISOString().slice(0,10),evidence:req.body.observaciones,lines:[{product_id:req.body.producto_id,warehouse_id:req.body.bodega_id,quantity:String(req.body.cantidad),unit_cost:req.body.costo_unitario==null?undefined:String(req.body.costo_unitario)}]},req.header("Idempotency-Key")!);return res.status(201).json(result);}
+
     const { bodega_id, producto_id, cantidad, costo_unitario, observaciones } = req.body;
 
     if (!bodega_id || !producto_id || !cantidad) {
@@ -204,7 +211,7 @@ router.post("/entrada", async (req, res) => {
     if (!(await assertPertenece(req.tenantId, bodega_id, producto_id, res))) return;
 
     const nuevo = await registrarMovimientoConSaldo({
-      tenantId: req.tenantId, bodegaId: bodega_id, productoId: producto_id,
+      operationKey:req.header("Idempotency-Key"), tenantId: req.tenantId, bodegaId: bodega_id, productoId: producto_id,
       tipo: "entrada", cantidad: Number(cantidad), costoUnitario: costo_unitario,
       observaciones,
     });
@@ -218,8 +225,11 @@ router.post("/entrada", async (req, res) => {
 });
 
 // POST /api/inventario/salida
-router.post("/salida", async (req, res) => {
+router.post("/salida", financialProtocol, async (req, res) => {
   try {
+    const managed=await db.execute(sql`SELECT tenant_id FROM fin002_policies WHERE tenant_id=${req.tenantId}::uuid`);
+    if(managed.length){const result=await executeValuation(req.tenantId,{kind:'adjustment_loss',date:req.body.fecha??new Date().toISOString().slice(0,10),evidence:req.body.observaciones,lines:[{product_id:req.body.producto_id,warehouse_id:req.body.bodega_id,quantity:String(req.body.cantidad),unit_cost:req.body.costo_unitario==null?undefined:String(req.body.costo_unitario)}]},req.header("Idempotency-Key")!);return res.status(201).json(result);}
+
     const { bodega_id, producto_id, cantidad, observaciones } = req.body;
 
     if (!bodega_id || !producto_id || !cantidad) {
@@ -233,7 +243,7 @@ router.post("/salida", async (req, res) => {
     if (!(await assertPertenece(req.tenantId, bodega_id, producto_id, res))) return;
 
     const nuevo = await registrarMovimientoConSaldo({
-      tenantId: req.tenantId, bodegaId: bodega_id, productoId: producto_id,
+      operationKey:req.header("Idempotency-Key"), tenantId: req.tenantId, bodegaId: bodega_id, productoId: producto_id,
       tipo: "salida", cantidad: Number(cantidad), observaciones,
     });
 
@@ -246,8 +256,11 @@ router.post("/salida", async (req, res) => {
 });
 
 // POST /api/inventario/ajuste — cantidad puede ser negativa para reducir
-router.post("/ajuste", async (req, res) => {
+router.post("/ajuste", financialProtocol, async (req, res) => {
   try {
+    const managed=await db.execute(sql`SELECT tenant_id FROM fin002_policies WHERE tenant_id=${req.tenantId}::uuid`);
+    if(managed.length){const result=await executeValuation(req.tenantId,{kind:Number(req.body.cantidad)>0?'adjustment_gain':'adjustment_loss',date:req.body.fecha??new Date().toISOString().slice(0,10),evidence:req.body.observaciones,lines:[{product_id:req.body.producto_id,warehouse_id:req.body.bodega_id,quantity:String(req.body.cantidad),unit_cost:req.body.costo_unitario==null?undefined:String(req.body.costo_unitario)}]},req.header("Idempotency-Key")!);return res.status(201).json(result);}
+
     const { bodega_id, producto_id, cantidad, observaciones } = req.body;
 
     if (!bodega_id || !producto_id || cantidad == null) {
@@ -261,7 +274,7 @@ router.post("/ajuste", async (req, res) => {
     }
 
     const nuevo = await registrarMovimientoConSaldo({
-      tenantId: req.tenantId, bodegaId: bodega_id, productoId: producto_id,
+      operationKey:req.header("Idempotency-Key"), tenantId: req.tenantId, bodegaId: bodega_id, productoId: producto_id,
       tipo: "ajuste", cantidad: Number(cantidad), observaciones,
     });
 
@@ -276,7 +289,7 @@ router.post("/ajuste", async (req, res) => {
 // POST /api/inventario/recibir-lote
 // Body: { bodega_id, items: [{producto_id, cantidad, precio_costo, nuevo_precio_venta?}],
 //         proveedor_nombre?, fecha?, observaciones?, crear_gasto? }
-router.post("/recibir-lote", async (req, res) => {
+router.post("/recibir-lote", financialProtocol, async (req, res) => {
   try {
     const {
       bodega_id,
@@ -305,6 +318,8 @@ router.post("/recibir-lote", async (req, res) => {
       .limit(1);
     if (!bodega) return res.status(404).json({ error: "Bodega no encontrada." });
 
+    const policy=await db.execute(sql`SELECT tenant_id FROM fin002_policies WHERE tenant_id=${req.tenantId}::uuid`);
+    if(policy.length){if(items.some(i=>i.nuevo_precio_venta!=null))return res.status(422).json({error:'Cambiar el precio comercial requiere una operación explícita independiente.'});if(crear_gasto) return res.status(409).json({error:"Compra valorizada requiere contrapartida y conciliación de proveedor; no se crea gasto duplicado. Envía crear_gasto=false."});const result=await executeValuation(req.tenantId,{kind:"receipt",date:fecha??new Date().toISOString().slice(0,10),evidence:observaciones,lines:items.map(i=>({product_id:i.producto_id,warehouse_id:bodega_id,quantity:String(i.cantidad),unit_cost:String(i.precio_costo)}))},req.header("Idempotency-Key")!);return res.status(201).json(result);}
     const result=await financialOperation(req.tenantId,"inventory.receive",req.header("Idempotency-Key"),req.body,async tx=>{
     await verificarPeriodoAbierto(req.tenantId,fecha??new Date().toISOString().slice(0,10),tx);
     const fechaUso = fecha ?? new Date().toISOString().slice(0, 10);
@@ -405,6 +420,7 @@ async function assertPertenece(
 }
 
 type MovimientoConSaldo = {
+  operationKey?:string;
   tenantId: string;
   bodegaId: string;
   productoId: string;
@@ -425,6 +441,7 @@ async function registrarMovimientoConSaldo(input: MovimientoConSaldo,executor?:F
   if (!Number.isFinite(delta) || delta === 0) throw new Error("Movimiento de inventario inválido.");
 
   const run=async (tx:FinancialTx) => {
+    const compat=await tx.execute(sql`SELECT tenant_id FROM fin002_legacy_compat WHERE tenant_id=${input.tenantId}::uuid AND enabled=true AND length(trim(evidence))>0`);if(!compat.length)throw Error('VALUATION_OPENING_REQUIRED');
     await verificarPeriodoAbierto(input.tenantId,new Date().toISOString().slice(0,10),tx);
     // Serializa salidas concurrentes del mismo producto en la misma bodega.
     // El producto conserva el saldo global por compatibilidad, pero la fuente
@@ -469,7 +486,7 @@ async function registrarMovimientoConSaldo(input: MovimientoConSaldo,executor?:F
 
     return movimiento;
   };
-  return executor?run(executor):db.transaction(run);
+  return executor?run(executor):financialOperation(input.tenantId,"inventory."+input.tipo,input.operationKey,input,run);
 }
 
 // ── Asesor de pedidos con IA ──────────────────────────────────────────────────
@@ -487,6 +504,7 @@ router.post("/consejo-pedido", async (req, res) => {
         nombre: productos.nombre,
         codigo: productos.codigo,
         precio_base: productos.precio_base,
+        costo_adquisicion:productos.costo_adquisicion,
         precio_venta: productos.precio_venta,
         stock_actual: productos.stock_actual,
         unidad: productos.unidad,
@@ -519,10 +537,11 @@ router.post("/consejo-pedido", async (req, res) => {
       };
     }
 
-    // Construir tabla de análisis
+    if(prods.some(p=>p.costo_adquisicion===null))return res.status(409).json({error:"COST_UNKNOWN_OPENING_REQUIRED",profit_verified:false});
+    // Estimación comercial de última adquisición, no rentabilidad ni promedio contable.
     const analisis = prods.map((p) => {
       const venta = ventasMap[p.id] ?? { total_vendido: 0, ingresos: 0 };
-      const costo = Number(p.precio_base);
+      const costo = Number(p.costo_adquisicion);
       const precioVenta = Number(p.precio_venta ?? p.precio_base);
       const margen = precioVenta > 0 ? ((precioVenta - costo) / precioVenta) * 100 : 0;
       return {
@@ -541,11 +560,12 @@ router.post("/consejo-pedido", async (req, res) => {
 
     // Solo enviamos los primeros 50 a Claude para no exceder tokens
     const resumenProductos = analisis.slice(0, 50).map((p) =>
-      `- ${p.nombre} (${p.codigo}): stock ${p.stock_actual} ${p.unidad}, costo $${p.costo_unitario.toLocaleString("es-CO")}, margen ${p.margen_pct}%, vendido ${p.unidades_vendidas_30d} ${p.unidad} en 30 días`
+      `- ${p.nombre} (${p.codigo}): stock ${p.stock_actual} ${p.unidad}, última adquisición (estimada) $${p.costo_unitario.toLocaleString("es-CO")}, margen estimado ${p.margen_pct}%, vendido ${p.unidades_vendidas_30d} ${p.unidad} en 30 días`
     ).join("\n");
 
     const prompt = `Eres un asesor de inventarios para tiendas de barrio y pequeños comercios colombianos.
 
+No declares rentabilidad verificada: los costos son referencias de última adquisición, no costos contables valorizados.
 DATOS DE LA TIENDA (últimos 30 días):
 ${resumenProductos}
 

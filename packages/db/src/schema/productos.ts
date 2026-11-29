@@ -18,6 +18,7 @@ export const productos = pgTable("productos", {
   tipo: varchar("tipo", { length: 20 }).$type<TipoProducto>().notNull().default("producto"),
   unidad: varchar("unidad", { length: 30 }).default("und"),
   precio_base: numeric("precio_base", { precision: 14, scale: 2 }).notNull(),
+  costo_adquisicion: numeric("costo_adquisicion", {precision:18,scale:6}),
   precio_venta: numeric("precio_venta", { precision: 14, scale: 2 }),
   iva_pct: numeric("iva_pct", { precision: 5, scale: 2 }).notNull().default("19"),
   impoconsumo_pct: numeric("impoconsumo_pct", { precision: 5, scale: 2 }).notNull().default("0"),

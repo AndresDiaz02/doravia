@@ -1,3 +1,4 @@
+import {startFinancialIntent} from "../lib/api";
 import { useEffect, useState } from "react";
 import { Plus, ChevronRight, Search, X, AlertCircle, CheckCircle2, Clock } from "lucide-react";
 import { apiFetch, ApiError, cop } from "../lib/api";
@@ -183,7 +184,7 @@ export default function Cuentas({ cajaId }: Props) {
           <p className="text-xs text-gray-400">{filtrados.filter((f) => f.estado === "pendiente").length} cuentas por cobrar</p>
         </div>
         <button
-          onClick={() => { setError(null); setShowNuevo(true); }}
+          onClick={() => { setError(null); (startFinancialIntent("/api/pos/fiados"), setShowNuevo(true)); }}
           className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-3 py-2 text-sm font-medium text-white shadow-lg shadow-violet-500/20 transition-all hover:from-violet-500 hover:to-indigo-500"
         >
           <Plus className="h-4 w-4" /> Nueva cuenta
@@ -379,7 +380,7 @@ export default function Cuentas({ cajaId }: Props) {
                   </div>
                 ) : (
                   <button
-                    onClick={() => { setShowAbono(true); setMontoAbono(String(Number(detalle.monto_total) - Number(detalle.monto_pagado))); setError(null); }}
+                    onClick={() => { startFinancialIntent(`/api/pos/fiados/${detalle.id}/abonos`); setShowAbono(true); setMontoAbono(String(Number(detalle.monto_total) - Number(detalle.monto_pagado))); setError(null); }}
                     className="w-full rounded-xl bg-green-600 py-3 text-base font-bold text-white hover:bg-green-700"
                   >
                     Registrar abono

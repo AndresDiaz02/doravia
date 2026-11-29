@@ -1,3 +1,4 @@
+import {legacyTenantFixture,legacyFixtureDb,legacyEntries} from "./helpers/legacy-financial-fixtures.js";
 import express from "express";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -38,7 +39,7 @@ describe("PAY002 local payment integrity (synthetic PostgreSQL/Bold)",()=>{
   d=await import("@workspace/db");pay=await import("../services/bold-payment-integrity.service.js");auth=await import("../services/auth.service.js");
   for(const product of ["erp","pos","origen","nomina"]){const [p]=await d.db.insert(d.plans).values({slug:`${prefix}-${product}`,nombre:"PAY002 fixture",product,accounting_level:4,features:{inventario:true,pos:true,pos_multi_caja:true},precio_anual_cop:1000,document_limit:100}).returning();plans.push(p);}
   plan=plans[0];
-  const makeTenant=async(n:string)=>{const [t]=await d.db.insert(d.tenants).values({nombre:`PAY002 ${n}`,nit:`${prefix}-${n}`,plan_id:plan.id,plan_starts_at:new Date(),plan_ends_at:new Date("2027-11-26T12:00:00Z"),onboarding_completado:true}).returning();return t;};
+  const makeTenant=async(n:string)=>{const [t]=await legacyTenantFixture(d.db.insert(d.tenants).values({nombre:`PAY002 ${n}`,nit:`${prefix}-${n}`,plan_id:plan.id,plan_starts_at:new Date(),plan_ends_at:new Date("2027-11-26T12:00:00Z"),onboarding_completado:true}).returning());return t;};
   tenantId=(await makeTenant("A")).id;foreignTenant=(await makeTenant("B")).id;
   const [u]=await d.db.insert(d.users).values({tenant_id:tenantId,nombre:"PAY002 admin",email:`${prefix}@example.invalid`,password_hash:"synthetic-not-credential",role:"admin"}).returning();adminId=u.id;
   const [foreign]=await d.db.insert(d.users).values({tenant_id:foreignTenant,nombre:"External accountant",email:`${prefix}-external@example.invalid`,password_hash:"synthetic",role:"contador",permisos_contables:true}).returning();

@@ -68,6 +68,10 @@ function calcularItem(item: ItemInput) {
 }
 
 export async function crearFactura(tenant: TenantWithPlan, input: CrearFacturaInput) {
+  const policy=await db.execute(sql`SELECT tenant_id FROM fin002_policies WHERE tenant_id=${tenant.id}::uuid`);
+  if(policy.length)throw Error('FE001_FISCAL_LOCAL_RECOVERY_REQUIRED: la política candidata no habilita emisión fiscal.');
+  const legacy=await db.execute(sql`SELECT tenant_id FROM fin002_legacy_compat WHERE tenant_id=${tenant.id}::uuid AND enabled AND length(trim(evidence))>0`);
+  if(!legacy.length)throw Error('VALUATION_OPENING_REQUIRED');
   // Guard numérico — lanza PlanLimitError si se superó el límite del mes
   await assertCanEmitirFactura(tenant);
 

@@ -1,3 +1,4 @@
+import {legacyTenantFixture,legacyFixtureDb,legacyEntries} from "./helpers/legacy-financial-fixtures.js";
 import express from "express";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
@@ -214,11 +215,11 @@ describe.runIf(isLocalIntegrationDatabase)("P0-INT-001 POS transactional integri
     }).returning({ id: plans.id })).map((row) => row.id);
     const now = new Date();
     const future = new Date(now.getTime() + 86_400_000);
-    const created = await db.insert(tenants).values([
+    const created = await legacyTenantFixture(db.insert(tenants).values([
       { nombre: "P0 A", nit: next("nit-a"), plan_id: planId, plan_starts_at: now, plan_ends_at: future, onboarding_completado: true },
       { nombre: "P0 B", nit: next("nit-b"), plan_id: planId, plan_starts_at: now, plan_ends_at: future, onboarding_completado: true },
       { nombre: "P0 sin cuentas", nit: next("nit-c"), plan_id: planId, plan_starts_at: now, plan_ends_at: future, onboarding_completado: true },
-    ]).returning({ id: tenants.id });
+    ]).returning({ id: tenants.id }));
     [tenantAId, tenantBId, tenantCId] = created.map((row) => row.id);
     const createdUsers = await db.insert(users).values([
       { tenant_id: tenantAId, email: `${next("a")}@example.test`, nombre: "Admin A", role: "admin", password_hash: "test" },
@@ -301,10 +302,10 @@ describe.runIf(isLocalIntegrationDatabase)("P0-INT-001 POS transactional integri
   it("asigna el consecutivo siguiente al máximo histórico aunque existan huecos", async () => {
     const { db, asientos_contables } = database;
     const year = new Date().getFullYear();
-    await db.insert(asientos_contables).values([
+    await legacyFixtureDb().insert(asientos_contables).values(legacyEntries([
       { tenant_id: tenantAId, numero: `AC-${year}-00001`, fecha: `${year}-01-01`, descripcion: "Histórico P0 1", origen: "manual" },
       { tenant_id: tenantAId, numero: `AC-${year}-00003`, fecha: `${year}-01-03`, descripcion: "Histórico P0 3", origen: "manual" },
-    ]);
+    ]));
     await expect(accounting.siguienteNumeroAsiento(tenantAId, year)).resolves.toBe(`AC-${year}-00004`);
   });
 
@@ -313,13 +314,13 @@ describe.runIf(isLocalIntegrationDatabase)("P0-INT-001 POS transactional integri
     const year = new Date().getFullYear();
     const crear = (descripcion: string) => db.transaction(async (tx) => {
       const numero = await accounting.siguienteNumeroAsiento(tenantAId, year, tx);
-      const [asiento] = await tx.insert(asientos_contables).values({
+      const [asiento] = await legacyFixtureDb().insert(asientos_contables).values(legacyEntries({
         tenant_id: tenantAId,
         numero,
         fecha: `${year}-02-01`,
         descripcion,
         origen: "manual",
-      }).returning({ numero: asientos_contables.numero });
+      })).returning({ numero: asientos_contables.numero });
       return asiento.numero;
     });
     const numeros = await Promise.all([crear("Concurrente P0 A"), crear("Concurrente P0 B")]);

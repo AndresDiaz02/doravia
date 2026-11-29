@@ -1,3 +1,4 @@
+import {prepareFinancialIntent,financialIntentScope,beginFinancialIntent} from "@workspace/shared";
 export class ApiError extends Error {
   constructor(public readonly status: number, message: string) {
     super(message);
@@ -14,6 +15,7 @@ let refreshPromise: Promise<boolean> | null = null;
 
 export async function apiFetch<T>(path: string, options: RequestInit = {}, isRetry = false): Promise<T> {
   const token = localStorage.getItem("pos_token");
+  const financialIntent=await prepareFinancialIntent(localStorage,financialIntentScope(token),(options.method??"GET").toUpperCase(),path,options.body,options.headers);
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), API_TIMEOUT_MS);
   const abortFromCaller = () => controller.abort();
@@ -31,6 +33,7 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}, isRet
         "X-Doravia-Client": "pos",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(options.headers as Record<string, string> | undefined),
+      ...(financialIntent?.headers??{}),
       },
     });
   } catch {
@@ -56,7 +59,7 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}, isRet
     if (!refreshPromise) {
       refreshPromise = tryRefresh().finally(() => { refreshPromise = null; });
     }
-    if (await refreshPromise) return apiFetch<T>(path, options, true);
+    if (await refreshPromise) return apiFetch<T>(path, {...options,headers:{...(options.headers as Record<string,string>),...(financialIntent?.headers??{})}}, true);
     localStorage.removeItem("pos_token");
     localStorage.removeItem("pos_refresh_token");
   }
@@ -66,8 +69,8 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}, isRet
     throw new ApiError(res.status, body.error ?? `Error ${res.status}`);
   }
 
-  if (res.status === 204) return undefined as T;
-  return res.json() as Promise<T>;
+  if (res.status === 204){financialIntent?.acknowledge();return undefined as T;}
+  const data=await res.json() as T;financialIntent?.acknowledge();return data;
 }
 
 async function tryRefresh(): Promise<boolean> {
@@ -100,3 +103,5 @@ export function cop(v: string | number | null | undefined) {
     style: "currency", currency: "COP", minimumFractionDigits: 0,
   }).format(Number(v ?? 0));
 }
+
+export function startFinancialIntent(path:string,method="POST"){return beginFinancialIntent(localStorage,financialIntentScope(localStorage.getItem("pos_token")),method,path);}

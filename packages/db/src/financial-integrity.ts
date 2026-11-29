@@ -38,7 +38,7 @@ export async function installFinancialIntegrity(sql: Sql) {
       RAISE EXCEPTION 'Accounting period closed' USING ERRCODE='23514',CONSTRAINT='fin001_period_closed';
      END IF;
      IF NEW.source_type IS NOT NULL THEN
-      target_table:=CASE NEW.source_type WHEN 'nota_credito' THEN 'notas_credito' WHEN 'nota_debito' THEN 'notas_debito' WHEN 'factura' THEN 'facturas' WHEN 'pago_factura' THEN 'facturas' WHEN 'costo_factura' THEN 'facturas' WHEN 'venta_pos' THEN 'ventas_pos' WHEN 'anulacion_pos' THEN 'ventas_pos' WHEN 'fiado' THEN 'fiados' WHEN 'gasto' THEN 'gastos' WHEN 'pago_gasto' THEN 'gastos' WHEN 'gasto_caja' THEN 'gastos_caja_pos' WHEN 'devolucion_pos' THEN 'devoluciones_pos' WHEN 'nomina' THEN 'nominas_periodo' WHEN 'reversion' THEN 'asientos_contables' ELSE NULL END;
+      target_table:=CASE NEW.source_type WHEN 'inventory_valuation' THEN 'fin002_stock_operations' WHEN 'depreciacion' THEN 'depreciaciones_activo' WHEN 'nota_credito' THEN 'notas_credito' WHEN 'nota_debito' THEN 'notas_debito' WHEN 'factura' THEN 'facturas' WHEN 'pago_factura' THEN 'facturas' WHEN 'costo_factura' THEN 'facturas' WHEN 'venta_pos' THEN 'ventas_pos' WHEN 'anulacion_pos' THEN 'ventas_pos' WHEN 'fiado' THEN 'fiados' WHEN 'gasto' THEN 'gastos' WHEN 'pago_gasto' THEN 'gastos' WHEN 'gasto_caja' THEN 'gastos_caja_pos' WHEN 'devolucion_pos' THEN 'devoluciones_pos' WHEN 'nomina' THEN 'nominas_periodo' WHEN 'reversion' THEN 'asientos_contables' ELSE NULL END;
       IF NEW.source_type='abono_fiado' THEN
        SELECT a.id INTO found_id FROM abonos_fiado a JOIN fiados f ON f.id=a.fiado_id WHERE a.id=NEW.referencia_id AND f.tenant_id=NEW.tenant_id;
       ELSIF target_table IS NOT NULL THEN

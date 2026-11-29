@@ -29,7 +29,7 @@ export const cuentas_contables = pgTable("cuentas_contables", {
 export const asientos_contables = pgTable("asientos_contables", {
   id: uuid("id").primaryKey().defaultRandom(),
   tenant_id: uuid("tenant_id").notNull().references(() => tenants.id),
-  integrity_version: integer("integrity_version").notNull().default(0),
+  integrity_version: integer("integrity_version").notNull().default(1),
   source_type: varchar("source_type", {length:40}),
   reverses_id: uuid("reverses_id"),
   numero: varchar("numero", { length: 30 }).notNull(), // ej. "AC-2025-001"

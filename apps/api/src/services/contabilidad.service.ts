@@ -169,6 +169,7 @@ export type LineaManualContable = {
 export async function crearAsientoManual(
   tenantId: string,
   datos: { fecha: string; descripcion: string; lineas: LineaManualContable[] },
+  executor?:DbExecutor,
 ): Promise<string> {
   const fecha = datos.fecha?.slice(0, 10);
   if (!fecha || !/^\d{4}-\d{2}-\d{2}$/.test(fecha)) throw new Error("La fecha del asiento no es válida.");
@@ -197,7 +198,7 @@ export async function crearAsientoManual(
   if (cuentas.length !== new Set(lineas.map((l) => l.cuenta_id)).size) throw new Error("Una o más cuentas no existen, no pertenecen a la empresa o están inactivas.");
   if (cuentas.some((cuenta) => cuenta.nivel < 3)) throw new Error("Selecciona cuentas auxiliares o de detalle para registrar movimientos.");
 
-  return db.transaction(async (tx) => {
+  const write=async (tx:DbExecutor) => {
     await verificarPeriodoAbierto(tenantId,fecha,tx);
     const numero=await siguienteNumeroAsiento(tenantId,Number(fecha.slice(0,4)),tx);
     const [asiento] = await tx.insert(asientos_contables).values({
@@ -215,7 +216,8 @@ export async function crearAsientoManual(
       credito: linea.credito.toFixed(2),
     })));
     return asiento.id;
-  });
+  };
+  return executor?write(executor):db.transaction(write);
 }
 
 /** Registra el pago de una cuenta por pagar ya causada contra caja o bancos. */
@@ -846,12 +848,13 @@ function round2(v: number): number {
 }
 
 /** Compensating entry; never edits the original or reopens its period. */
-export async function revertirAsiento(tenantId:string,originalId:string,fecha:string,motivo:string){
+export async function revertirAsiento(tenantId:string,originalId:string,fecha:string,motivo:string,executor?:DbExecutor){
  if(!motivo.trim())throw Error("El motivo de reversión es obligatorio.");
- return db.transaction(async tx=>{
+ const run=async (tx:DbExecutor)=>{
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`fin001:reversal:${tenantId}:${originalId}`}))`);
   const [original]=await tx.select().from(asientos_contables).where(and(eq(asientos_contables.id,originalId),eq(asientos_contables.tenant_id,tenantId))).for("update");
   if(!original)throw Error("Asiento no encontrado en la empresa vigente.");
+  if(original.source_type&&original.source_type!=='reversion')throw Error('SOURCE_WORKFLOW_REVERSAL_REQUIRED: debe revertirse el documento y sus auxiliares en conjunto.');
   if(original.reverses_id)throw Error("Revertir una reversión requiere revisión contable.");
   const [existing]=await tx.select().from(asientos_contables).where(and(eq(asientos_contables.tenant_id,tenantId),eq(asientos_contables.reverses_id,originalId)));
   if(existing)return existing.id;
@@ -862,7 +865,7 @@ export async function revertirAsiento(tenantId:string,originalId:string,fecha:st
   const [entry]=await tx.insert(asientos_contables).values({tenant_id:tenantId,numero,fecha,descripcion:`Reversión ${original.numero}: ${motivo}`.slice(0,300),origen:"ajuste",referencia_id:originalId,source_type:"reversion",reverses_id:originalId,integrity_version:1}).returning();
   await tx.insert(lineas_asiento).values(lines.map(l=>({asiento_id:entry.id,cuenta_id:l.cuenta_id,centro_costo_id:l.centro_costo_id,descripcion:l.descripcion,debito:l.credito,credito:l.debito})));
   return entry.id;
- });
+ };return executor?run(executor):db.transaction(run);
 }
 
 /** Full settlement only, using a medium explicitly selected by the operator.

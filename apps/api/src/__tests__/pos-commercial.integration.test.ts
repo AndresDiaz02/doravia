@@ -1,3 +1,4 @@
+import {legacyTenantFixture,legacyFixtureDb,legacyEntries} from "./helpers/legacy-financial-fixtures.js";
 import express from "express";
 import type { AddressInfo } from "node:net";
 import type { Server } from "node:http";
@@ -63,10 +64,10 @@ describe("POS commercial flow (PostgreSQL)", () => {
 
     const now = new Date();
     const future = new Date(now.getTime() + 86_400_000);
-    const [tenantA, tenantB] = await db.insert(tenants).values([
+    const [tenantA, tenantB] = await legacyTenantFixture(db.insert(tenants).values([
       { nombre: "QA A", nit: `${unique}-a`, plan_id: planId, plan_starts_at: now, plan_ends_at: future, onboarding_completado: true },
       { nombre: "QA B", nit: `${unique}-b`, plan_id: planId, plan_starts_at: now, plan_ends_at: future, onboarding_completado: true },
-    ]).returning({ id: tenants.id });
+    ]).returning({ id: tenants.id }));
     tenantAId = tenantA.id;
     tenantBId = tenantB.id;
 

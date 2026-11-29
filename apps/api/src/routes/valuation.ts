@@ -1,0 +1,28 @@
+import { Router } from 'express';
+import { db } from '@workspace/db';
+import { sql } from 'drizzle-orm';
+import { openValuation, executeValuation } from '../services/valuation.service.js';
+import { financialProtocol } from '../middleware/financial-protocol.js';
+import { requireContableOperativo } from '../middleware/require-plan-feature.js';
+const router = Router();
+router.use(requireContableOperativo);
+router.get('/', async (req, res) => res.json(await db.execute(sql `SELECT tenant_id,method,stage,negative_allowed,created_at FROM fin002_policies WHERE tenant_id=${req.tenantId}::uuid`)));
+router.post('/apertura', financialProtocol, async (req, res) => {
+    try {
+        return res.status(201).json(await openValuation(req.tenantId, req.body, req.header('Idempotency-Key')!));
+    }
+    catch (err) {
+        return res.status(409).json({ error: err instanceof Error ? err.message : 'Revisión de apertura requerida' });
+    }
+});
+router.post('/operacion', financialProtocol, async (req, res) => {
+    try {
+        if (req.body.kind === 'issue')
+            return res.status(409).json({ error: 'DOCUMENT_TRANSACTION_REQUIRED', detail: 'La salida de venta solo se aplica dentro de la transacción del documento comercial.' });
+        return res.status(201).json(await executeValuation(req.tenantId, req.body, req.header('Idempotency-Key')!));
+    }
+    catch (err) {
+        return res.status(409).json({ error: err instanceof Error ? err.message : 'Revisión de política requerida' });
+    }
+});
+export default router;

@@ -1,27 +1,13 @@
+import {depreciateAsset} from "../services/depreciation.service.js";
+import {financialProtocol} from "../middleware/financial-protocol.js";
 import { Router } from "express";
-import { db, activos_fijos, depreciaciones_activo, asientos_contables, lineas_asiento, cuentas_contables } from "@workspace/db";
+import { db, activos_fijos, depreciaciones_activo } from "@workspace/db";
 import { eq, and, isNull, or, sql } from "drizzle-orm";
 import { requireContableOperativo } from "../middleware/require-plan-feature.js";
-import { siguienteNumeroAsiento } from "../services/contabilidad.service.js";
 
 const router = Router();
 
 // ── Helpers internos ──────────────────────────────────────────────────────────
-
-async function getCuentaContable(tenantId: string, codigo: string) {
-  const [cuenta] = await db
-    .select()
-    .from(cuentas_contables)
-    .where(
-      and(
-        eq(cuentas_contables.codigo, codigo),
-        or(eq(cuentas_contables.tenant_id, tenantId), isNull(cuentas_contables.tenant_id)),
-      ),
-    )
-    .orderBy(cuentas_contables.tenant_id)
-    .limit(1);
-  return cuenta ?? null;
-}
 
 function primerDiaMesSiguiente(fechaStr: string): string {
   const d = new Date(fechaStr + "T12:00:00");
@@ -294,157 +280,9 @@ router.delete("/:id", requireContableOperativo, async (req, res) => {
 });
 
 // ── POST /:id/calcular-depreciacion — calcular y registrar depreciación del mes ──
-router.post("/:id/calcular-depreciacion", requireContableOperativo, async (req, res) => {
-  try {
-    if (req.userRole !== "admin") {
-      return res.status(403).json({ error: "Solo el administrador puede registrar depreciaciones." });
-    }
-
-    const [activo] = await db
-      .select()
-      .from(activos_fijos)
-      .where(and(eq(activos_fijos.id, req.params.id), eq(activos_fijos.tenant_id, req.tenantId)))
-      .limit(1);
-
-    if (!activo) return res.status(404).json({ error: "Activo fijo no encontrado." });
-
-    const hoy = new Date();
-    const anoCalculo = Number(req.body.ano ?? hoy.getFullYear());
-    const mesCalculo = Number(req.body.mes ?? (hoy.getMonth() + 1));
-
-    if (isNaN(anoCalculo) || anoCalculo < 2000 || isNaN(mesCalculo) || mesCalculo < 1 || mesCalculo > 12) {
-      return res.status(400).json({ error: "ano y mes inválidos." });
-    }
-
-    // Verificar que no exista ya depreciación para este mes
-    const [deprExistente] = await db
-      .select({ id: depreciaciones_activo.id })
-      .from(depreciaciones_activo)
-      .where(
-        and(
-          eq(depreciaciones_activo.activo_id, activo.id),
-          eq(depreciaciones_activo.ano, anoCalculo),
-          eq(depreciaciones_activo.mes, mesCalculo),
-        ),
-      )
-      .limit(1);
-
-    if (deprExistente) {
-      return res.status(409).json({
-        error: `Ya existe una depreciación registrada para ${String(mesCalculo).padStart(2, "0")}/${anoCalculo}.`,
-      });
-    }
-
-    const valorNeto = Number(activo.valor_neto);
-    if (valorNeto <= 0) {
-      return res.status(422).json({ error: "Activo completamente depreciado. El valor neto es 0." });
-    }
-
-    // Calcular valor de depreciación mensual
-    const valorAdq = Number(activo.valor_adquisicion);
-    const valorRes = Number(activo.valor_residual);
-    const vidaUtil = Number(activo.vida_util_meses);
-    let valorDeprMensual = 0;
-
-    if (activo.metodo === "lineal") {
-      valorDeprMensual = Math.round((valorAdq - valorRes) / vidaUtil);
-    } else {
-      // Reducción de saldos (tasa fija sobre valor neto)
-      const tasa = 1 - Math.pow(valorRes / valorAdq, 1 / vidaUtil);
-      valorDeprMensual = Math.round(valorNeto * tasa);
-    }
-
-    // No depreciar más allá del valor neto
-    const valorDeprEfectivo = Math.min(valorDeprMensual, valorNeto);
-    const nuevoValorNeto = valorNeto - valorDeprEfectivo;
-    const nuevaDeprAcumulada = Number(activo.depreciacion_acumulada) + valorDeprEfectivo;
-
-    // Crear asiento contable si el activo tiene cuentas configuradas
-    let asientoId: string | null = null;
-    if (activo.cuenta_gasto && activo.cuenta_depreciacion) {
-      try {
-        const numeroAsiento = await siguienteNumeroAsiento(req.tenantId, anoCalculo);
-        const fechaAsiento = `${anoCalculo}-${String(mesCalculo).padStart(2, "0")}-${new Date(anoCalculo, mesCalculo, 0).getDate()}`;
-
-        const cuentaGasto = await getCuentaContable(req.tenantId, activo.cuenta_gasto);
-        const cuentaDeprAcum = await getCuentaContable(req.tenantId, activo.cuenta_depreciacion);
-
-        if (cuentaGasto && cuentaDeprAcum) {
-          const [asiento] = await db
-            .insert(asientos_contables)
-            .values({
-              tenant_id: req.tenantId,
-              numero: numeroAsiento,
-              fecha: fechaAsiento,
-              descripcion: `Depreciación ${activo.descripcion} ${String(mesCalculo).padStart(2, "0")}/${anoCalculo}`,
-              origen: "ajuste",
-              referencia_id: activo.id,
-            })
-            .returning();
-
-          await db.insert(lineas_asiento).values([
-            {
-              asiento_id: asiento.id,
-              cuenta_id: cuentaGasto.id,
-              descripcion: `Gasto depreciación ${activo.descripcion}`,
-              debito: String(valorDeprEfectivo),
-              credito: "0",
-            },
-            {
-              asiento_id: asiento.id,
-              cuenta_id: cuentaDeprAcum.id,
-              descripcion: `Depreciación acumulada ${activo.descripcion}`,
-              debito: "0",
-              credito: String(valorDeprEfectivo),
-            },
-          ]);
-
-          asientoId = asiento.id;
-        }
-      } catch (errAsiento) {
-        console.error("[ACTIVOS-FIJOS] Error creando asiento de depreciación:", errAsiento);
-        // No bloquear la depreciación si falla el asiento
-      }
-    }
-
-    // Insertar registro de depreciación
-    const [depr] = await db
-      .insert(depreciaciones_activo)
-      .values({
-        activo_id: activo.id,
-        tenant_id: req.tenantId,
-        ano: anoCalculo,
-        mes: mesCalculo,
-        valor: String(valorDeprEfectivo),
-        valor_neto_al_final: String(nuevoValorNeto),
-        asiento_id: asientoId ?? undefined,
-      })
-      .returning();
-
-    // Actualizar valor neto y depreciación acumulada del activo
-    const nuevoEstado = nuevoValorNeto <= 0 ? "depreciado" : "activo";
-    await db
-      .update(activos_fijos)
-      .set({
-        depreciacion_acumulada: String(nuevaDeprAcumulada),
-        valor_neto: String(nuevoValorNeto),
-        estado: nuevoEstado as "activo" | "depreciado",
-        updated_at: new Date(),
-      })
-      .where(eq(activos_fijos.id, activo.id));
-
-    res.status(201).json({
-      depreciacion: depr,
-      valor_depreciado: valorDeprEfectivo,
-      valor_neto_anterior: valorNeto,
-      valor_neto_nuevo: nuevoValorNeto,
-      asiento_id: asientoId,
-      estado_activo: nuevoEstado,
-    });
-  } catch (err) {
-    console.error("Error en POST /activos-fijos/:id/calcular-depreciacion:", err);
-    res.status(500).json({ error: "Error interno del servidor." });
-  }
+router.post("/:id/calcular-depreciacion",financialProtocol,requireContableOperativo,async(req,res)=>{
+ if(req.userRole!=="admin")return res.status(403).json({error:"Solo administración puede depreciar activos"});
+ try{return res.status(201).json(await depreciateAsset(req.tenantId,req.params.id as string,Number(req.body.ano??new Date().getUTCFullYear()),Number(req.body.mes??new Date().getUTCMonth()+1),req.header("Idempotency-Key")));}catch(err){return res.status(422).json({error:err instanceof Error?err.message:"No se pudo depreciar"});}
 });
 
 export default router;

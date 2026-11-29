@@ -1,3 +1,4 @@
+import {startFinancialIntent} from '../lib/api';
 import { useState, useRef, type ChangeEvent } from "react";
 import { Sparkles, Upload, Loader2, PackageCheck } from "lucide-react";
 import { apiFetch, ApiError } from "../lib/api";
@@ -169,6 +170,7 @@ export function RecibirMercanciaIA({ bodegas, productos, onSuccess }: Props) {
           crear_gasto: true,
         }),
       });
+      startFinancialIntent("/api/inventario/recibir-lote");
       setOpen(false);
       reset();
       onSuccess();

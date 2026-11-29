@@ -1,11 +1,12 @@
+import {averageCost,scaled} from '../lib/valuation-decimal.js';
 import { db } from "@workspace/db";
+import {reportFromAccounts,validFinancialDate} from "./financial-reports.service.js";
 import { sql } from "drizzle-orm";
 /** Read-only, reusable by reports and a future AI boundary. Caller must supply
  * the already-authorized tenant, never a model-selected company. Numeric values
  * stay decimal strings; this module never calls a model or modifies balances. */
 export async function financialSnapshot(tenantId: string, asOf: string) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(asOf))
-        throw Error("Fecha de corte inválida.");
+    validFinancialDate(asOf);
     return db.transaction(async (tx) => {
         await tx.execute(sql `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY`);
         const accounts = await tx.execute(sql `SELECT c.id,c.codigo,c.nombre,c.tipo,c.naturaleza,
@@ -21,6 +22,24 @@ export async function financialSnapshot(tenantId: string, asOf: string) {
    COALESCE(sum(CASE WHEN m.tipo='salida' THEN -m.cantidad ELSE m.cantidad END),0)::text AS stock_kardex
    FROM productos p LEFT JOIN movimientos_inventario m ON m.producto_id=p.id AND m.tenant_id=p.tenant_id AND m.created_at<(${asOf}::date+interval '1 day')
    WHERE p.tenant_id=${tenantId}::uuid AND p.tipo='producto' GROUP BY p.id`);
-        return { tenant_id: tenantId, as_of: asOf, accounts, unbalanced_or_empty: diagnostics, inventory, warning: "Historical differences are diagnostic only. Current operational stock is not a reconstructed historical opening balance." };
+        const valuedInventory=await tx.execute(sql`SELECT s.product_id,s.warehouse_id,s.opened_at,
+         (s.opening_quantity+coalesce(sum(e.quantity_delta) FILTER(WHERE o.operation_date<=${asOf}::date),0))::text quantity,
+         ((s.opening_value_minor+coalesce(sum(e.value_delta_minor) FILTER(WHERE o.operation_date<=${asOf}::date),0))/100.0)::numeric(20,2)::text value_cop
+         FROM fin002_stock s LEFT JOIN fin002_stock_events e ON e.tenant_id=s.tenant_id AND e.product_id=s.product_id AND e.warehouse_id=s.warehouse_id
+         LEFT JOIN fin002_stock_operations o ON o.id=e.operation_id WHERE s.tenant_id=${tenantId}::uuid AND s.opened_at<=${asOf}::date GROUP BY s.tenant_id,s.product_id,s.warehouse_id`);
+        const unknownCosts=await tx.execute(sql`SELECT p.id,p.codigo FROM productos p WHERE p.tenant_id=${tenantId}::uuid AND p.tipo='producto' AND (NOT EXISTS(SELECT 1 FROM fin002_stock s WHERE s.tenant_id=p.tenant_id AND s.product_id=p.id AND s.opened_at<=${asOf}::date) OR EXISTS(SELECT 1 FROM movimientos_inventario m WHERE m.tenant_id=p.tenant_id AND m.producto_id=p.id AND m.created_at<${asOf}::date+interval '1 day' AND NOT EXISTS(SELECT 1 FROM fin002_stock s WHERE s.tenant_id=m.tenant_id AND s.product_id=m.producto_id AND s.warehouse_id=m.bodega_id AND s.opened_at<=${asOf}::date) GROUP BY m.bodega_id HAVING sum(CASE WHEN m.tipo='salida' THEN -m.cantidad ELSE m.cantidad END)<>0))`);
+        const legacy=await tx.execute(sql`SELECT count(*)::int entries FROM asientos_contables WHERE tenant_id=${tenantId}::uuid AND fecha<=${asOf}::date AND integrity_version=0`);
+        const income=reportFromAccounts(accounts.map(a=>({...a,total_debito:a.debito,total_credito:a.credito})), '0001-01-01',asOf).income.totales;
+        const [unposted]=await tx.execute(sql`SELECT
+         (SELECT count(*) FROM facturas WHERE tenant_id=${tenantId}::uuid AND estado='aceptada' AND asiento_id IS NULL AND fecha_emision<${asOf}::date+interval '1 day')+
+         (SELECT count(*) FROM ventas_pos WHERE tenant_id=${tenantId}::uuid AND estado<>'anulada' AND asiento_id IS NULL AND created_at<${asOf}::date+interval '1 day')+
+         (SELECT count(*) FROM fiados WHERE tenant_id=${tenantId}::uuid AND asiento_id IS NULL AND created_at<${asOf}::date+interval '1 day') AS n`);
+        const quality=diagnostics.length?'inconsistent':unknownCosts.length?'unknown':(Number(legacy[0].entries)>0||Number(unposted.n)>0)?'partial':'complete';
+        const valuedQuality=unknownCosts.length?'partial':'complete';
+        return { quality,certified:false,precision:'exact_decimal_strings',origin:['asientos_contables','lineas_asiento','fin002_stock','fin002_stock_events'],scope:'authorized_tenant_only',
+         financial_totals:income,verified_profit:quality==='complete'?income.utilidad_neta:null,
+         inventory_valuation:{quality:valuedQuality,cutoff:asOf,scope:'tenant_product_warehouse',positions:valuedInventory.map(r=>({...r,average_unit_cost:averageCost(scaled(String(r.quantity),4),scaled(String(r.value_cop),2))})),unknown_cost_products:unknownCosts},legacy_entries:Number(legacy[0].entries),unposted_documents:Number(unposted.n),
+         limitations:['Cartera y proveedores se obtienen del libro; retenciones, anticipos y pagos parciales requieren auxiliares conciliados.','Rentabilidad por producto requiere asignación completa de ingresos, devoluciones y costos; no se infiere.'],
+         tenant_id: tenantId, as_of: asOf, accounts, unbalanced_or_empty: diagnostics, inventory, warning: "Historical differences are diagnostic only. Current operational stock is not a reconstructed historical opening balance." };
     });
 }

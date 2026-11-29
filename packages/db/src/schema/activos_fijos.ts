@@ -34,6 +34,7 @@ export const activos_fijos = pgTable("activos_fijos", {
 // Registro mensual de depreciación por activo
 export const depreciaciones_activo = pgTable("depreciaciones_activo", {
   id: uuid("id").primaryKey().defaultRandom(),
+  integrity_version: integer("integrity_version").notNull().default(1),
   activo_id: uuid("activo_id").notNull().references(() => activos_fijos.id),
   tenant_id: uuid("tenant_id").notNull().references(() => tenants.id),
   ano: integer("ano").notNull(),

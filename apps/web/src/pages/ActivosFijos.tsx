@@ -129,7 +129,7 @@ export default function ActivosFijos() {
     setMensajeDepr(null);
     try {
       const hoy = new Date();
-      const resp = await apiFetch<{ valor_depreciado: number; valor_neto_nuevo: number; estado_activo: string }>(
+      const resp = await apiFetch<{ valor_depreciado: string; valor_neto_nuevo: string; estado_activo: string }>(
         `/api/activos-fijos/${detalle.id}/calcular-depreciacion`,
         {
           method: "POST",

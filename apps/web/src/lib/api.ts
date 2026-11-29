@@ -1,3 +1,4 @@
+import {prepareFinancialIntent,financialIntentScope,beginFinancialIntent} from "@workspace/shared";
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
@@ -42,6 +43,7 @@ export async function apiFetch<T>(
   _isRetry = false,
 ): Promise<T> {
   const token = localStorage.getItem("access_token");
+  const financialIntent=await prepareFinancialIntent(localStorage,financialIntentScope(token),(options.method??"GET").toUpperCase(),path,options.body,options.headers);
 
   const res = await fetchApi(`${BASE}${path}`, {
     ...options,
@@ -49,6 +51,7 @@ export async function apiFetch<T>(
       "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(options.headers as Record<string, string> | undefined),
+      ...(financialIntent?.headers??{}),
     },
   });
 
@@ -74,7 +77,7 @@ export async function apiFetch<T>(
         });
       }
       const ok = await refreshPromise;
-      if (ok) return apiFetch<T>(path, options, true);
+      if (ok) return apiFetch<T>(path, {...options,headers:{...(options.headers as Record<string,string>),...(financialIntent?.headers??{})}}, true);
     }
     localStorage.removeItem("access_token");
     localStorage.removeItem("refresh_token");
@@ -91,8 +94,8 @@ export async function apiFetch<T>(
     throw new ApiError(res.status, body.error ?? "Error del servidor.");
   }
 
-  if (res.status === 204) return undefined as T;
-  return res.json() as Promise<T>;
+  if (res.status === 204){financialIntent?.acknowledge();return undefined as T;}
+  const data=await res.json() as T;financialIntent?.acknowledge();return data;
 }
 
 async function tryRefresh(oldRefreshToken: string): Promise<boolean> {
@@ -159,3 +162,5 @@ export async function descargarExcel(path: string, nombreArchivo: string) {
   a.click();
   URL.revokeObjectURL(url);
 }
+
+export function startFinancialIntent(path:string,method="POST"){return beginFinancialIntent(localStorage,financialIntentScope(localStorage.getItem("access_token")),method,path);}

@@ -1,3 +1,4 @@
+import {startFinancialIntent} from "../lib/api";
 ﻿import { useEffect, useRef, useState } from "react";
 import { apiFetch, apiFetchPaged, cop, fecha, descargarExcel } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -249,7 +250,7 @@ export default function Gastos() {
             <FileDown className="w-4 h-4" /> Excel
           </Button>
           {canOperateAccounting && (
-            <Button onClick={() => setDialogOpen(true)}>
+            <Button onClick={() => (startFinancialIntent("/api/gastos"), setDialogOpen(true))}>
               <Plus className="w-4 h-4 mr-1" /> Nuevo gasto
             </Button>
           )}

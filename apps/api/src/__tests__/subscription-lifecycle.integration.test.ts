@@ -1,3 +1,4 @@
+import {legacyTenantFixture,legacyFixtureDb,legacyEntries} from "./helpers/legacy-financial-fixtures.js";
 import { beforeAll, afterAll, describe, it, expect, vi } from "vitest";
 import express from "express";
 import type { Server } from "node:http";
@@ -15,7 +16,7 @@ describe("SUB001 synthetic PostgreSQL lifecycle and isolation", () => {
     const later = (days: number) => new Date(Date.now() + days * 86400000);
     async function fixture(extra: Record<string, unknown> = {}, tenantExtra: Record<string, unknown> = {}) {
         const [p] = await d.db.insert(d.plans).values({ slug: `${prefix}-${seq++}`, nombre: "SUB001 synthetic", product: "erp", precio_anual_cop: 1200, precio_mensual_cop: 200, features: { inventario: true }, accounting_level: 4, max_usuarios: null, max_bodegas: null, max_facturas_mes: null, max_facturas_ano: null, max_ia_docs_mes: null, ...extra } as any).returning();
-        const [t] = await d.db.insert(d.tenants).values({ nit: `${prefix}-${seq++}`, nombre: "Synthetic", plan_id: p.id, plan_starts_at: now(), plan_ends_at: later(30), onboarding_completado: true, subscription_model_version: 2, ...tenantExtra } as any).returning();
+        const [t] = await legacyTenantFixture(d.db.insert(d.tenants).values({ nit: `${prefix}-${seq++}`, nombre: "Synthetic", plan_id: p.id, plan_starts_at: now(), plan_ends_at: later(30), onboarding_completado: true, subscription_model_version: 2, ...tenantExtra } as any).returning());
         const [u] = await d.db.insert(d.users).values({ tenant_id: t.id, email: `${prefix}-${seq++}@example.invalid`, nombre: "Admin", role: "admin", password_hash: "synthetic-not-a-password" }).returning();
         const token = (await auth.cambiarEmpresa(u.id, t.id)).accessToken;
         return { p, t, u, token };

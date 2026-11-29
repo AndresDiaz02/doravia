@@ -1,0 +1,14 @@
+import { it, expect, describe } from 'vitest';
+import { scaled, decimal, rounded, receiveValue, issueValue, averageCost } from '../lib/valuation-decimal.js';
+import { reportFromAccounts, addMoney } from '../services/financial-reports.service.js';
+describe('FIN002 exact candidate valuation and reports', () => {
+    it('separates quantity, acquisition price, average and book value', () => { const q = scaled('10', 4), a = receiveValue(q, scaled('10', 6)), b = receiveValue(q, scaled('20', 6)); expect(decimal(a + b)).toBe('300.00'); expect(averageCost(q * 2n, a + b)).toBe('15.000000'); expect(decimal(issueValue(scaled('5', 4), q * 2n, a + b))).toBe('75.00'); });
+    it('full depletion carries every remaining cent instead of creating a rounding remainder', () => { const q = scaled('3', 4), v = scaled('1.00', 2); const first = issueValue(scaled('1', 4), q, v), second = issueValue(scaled('1', 4), q - scaled('1', 4), v - first), last = issueValue(scaled('1', 4), scaled('1', 4), v - first - second); expect(first + second + last).toBe(100n); });
+    it.each(['NaN', 'Infinity', '1e3', '0.00001', '1.2.3'])('rejects ambiguous quantity %s', v => expect(() => scaled(v, 4)).toThrow());
+    it('rejects missing/zero acquisition prices and overselling', () => { expect(() => receiveValue(10000n, 0n)).toThrow(); expect(() => issueValue(20000n, 10000n, 100n)).toThrow(); });
+    it('supports fractional quantities and exact half-up cents', () => { expect(decimal(receiveValue(scaled('0.3333', 4), scaled('3.000000', 6)))).toBe('1.00'); expect(rounded(1n, 2n)).toBe(1n); expect(rounded(-1n, 2n)).toBe(-1n); });
+    it('does not create a fictitious average when no stock remains', () => expect(averageCost(0n, 0n)).toBeNull());
+    it('aggregates decimal report values without floating point drift', () => expect(addMoney(['0.10', '0.20', '999999999999.99'])).toBe('1000000000000.29'));
+    it('trial balance uses debit/credit sides rather than misclassifying debit balances of a credit-nature account', () => { const r = reportFromAccounts([{ id: 'x', tipo: 'pasivo', naturaleza: 'credito', total_debito: '100.00', total_credito: '20.00' }], '2026-01-01', '2026-12-31'); expect(r.trial.cuentas[0].saldo_debito).toBe('80.00'); expect(r.trial.cuentas[0].saldo_credito).toBe('0.00'); });
+    it.each([['100.00', '40.00', '20.00', '40.00'], ['20.00', '40.00', '20.00', '-40.00'], ['60.00', '40.00', '20.00', '0.00']])('computes income/cost/expense %s/%s/%s exactly', (income, cost, expense, profit) => { const rows = [{ id: 'i', tipo: 'ingreso', naturaleza: 'credito', total_debito: '0.00', total_credito: income }, { id: 'c', tipo: 'costo', naturaleza: 'debito', total_debito: cost, total_credito: '0.00' }, { id: 'g', tipo: 'gasto', naturaleza: 'debito', total_debito: expense, total_credito: '0.00' }]; expect(reportFromAccounts(rows, '2026-01-01', '2026-12-31').income.totales.utilidad_neta).toBe(profit); });
+});

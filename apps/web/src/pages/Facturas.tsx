@@ -22,6 +22,7 @@ interface FacturaListItem {
 }
 
 const DIAN_BADGE: Record<string, { label: string; cls: string }> = {
+  simulado: {label: "SIMULACIÓN, sin validez fiscal",cls:"bg-amber-100 text-amber-900"},
   emitida:  { label: "DIAN ✓",    cls: "bg-green-100 text-green-700" },
   pendiente:{ label: "DIAN pend.", cls: "bg-yellow-100 text-yellow-700" },
   error:    { label: "DIAN error", cls: "bg-red-100 text-red-700" },

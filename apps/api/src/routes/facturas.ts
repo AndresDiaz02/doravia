@@ -1,3 +1,5 @@
+import {publicFiscalDocument} from '../services/fiscal/queries.js';
+import {legacyFiscalBoundary} from '../middleware/fiscal-runtime.js';
 import {financialProtocol} from "../middleware/financial-protocol.js";
 import {financialOperation} from "../services/financial-operation.service.js";
 import {crearAsientoPagoFactura} from "../services/contabilidad.service.js";
@@ -17,6 +19,11 @@ import { enviarFacturaAceptada } from "../services/email.service.js";
 import { completarIdempotencia, reservarIdempotencia } from "../services/idempotency.service.js";
 
 const router = Router();
+async function preventSimulatedDistribution(req: Request, res: Response, next: import('express').NextFunction) {
+ try {const [d]=await db.execute(sql`SELECT id FROM fe001_documents WHERE tenant_id=${req.tenantId}::uuid AND business_type='factura' AND business_id=${req.params.id}::uuid AND simulated`);
+ if(d)return res.status(409).json({code:'SIMULATED_DOCUMENT_DISTRIBUTION_BLOCKED',error:'Documento simulado, sin validez fiscal; no se distribuye a clientes.'});next();} catch(error) {next(error);}
+}
+router.post(['/','/:id/reenviar-dian'],legacyFiscalBoundary);
 
 function requireOperadorVentas(req: Request, res: Response): boolean {
   if (req.userRole === "admin" || req.userRole === "vendedor") return true;
@@ -86,7 +93,8 @@ router.get("/:id", async (req, res) => {
     db.select().from(retenciones_factura).where(eq(retenciones_factura.factura_id, row.factura.id)),
   ]);
 
-  res.json({ ...row.factura, cliente: row.cliente, items, retenciones });
+  const [fiscal] = await db.execute(sql`SELECT * FROM fe001_documents WHERE tenant_id=${req.tenantId}::uuid AND business_type='factura' AND business_id=${row.factura.id}::uuid`);
+  res.json({ ...row.factura, cliente: row.cliente, items, retenciones, fiscal: fiscal ? publicFiscalDocument(fiscal) : null });
 });
 
 // POST /api/facturas/:id/reenviar — reintenta el envío a la DIAN para facturas en borrador
@@ -247,7 +255,7 @@ router.post("/:id/reenviar-dian", async (req, res) => {
 });
 
 // POST /api/facturas/:id/enviar-email — reenvía la factura por correo al cliente
-router.post("/:id/enviar-email", async (req, res) => {
+router.post("/:id/enviar-email", preventSimulatedDistribution, async (req, res) => {
   if (!requireOperadorVentas(req, res)) return;
   const [row] = await db
     .select({ factura: facturas, cliente: clientes })
@@ -331,7 +339,7 @@ router.post("/:id/bold/intent", async (req, res) => {
 });
 
 // POST /api/facturas/:id/whatsapp-link — genera link de WhatsApp con texto de la factura
-router.post("/:id/whatsapp-link", async (req, res) => {
+router.post("/:id/whatsapp-link", preventSimulatedDistribution, async (req, res) => {
   if (req.userRole !== "admin" && req.userRole !== "vendedor") {
     return res.status(403).json({ error: "Solo administradores o vendedores pueden generar links de WhatsApp." });
   }

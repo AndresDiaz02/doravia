@@ -38,7 +38,7 @@ export const facturas = pgTable("facturas", {
 
   // Integracion Plemsi
   plemsi_id: varchar("plemsi_id", { length: 100 }),
-  estado_dian: varchar("estado_dian", { length: 30 }).$type<"pendiente" | "emitida" | "error" | "no_aplica">().default("no_aplica"),
+  estado_dian: varchar("estado_dian", { length: 30 }).$type<"pendiente" | "emitida" | "error" | "no_aplica" | "simulado">().default("no_aplica"),
   error_dian: text("error_dian"),
 
   fecha_emision: timestamp("fecha_emision", { withTimezone: true }).notNull(),

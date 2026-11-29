@@ -1,3 +1,4 @@
+import fiscalRouter from './routes/fiscal.js';
 import commercialCatalogRouter from "./routes/commercial-catalog.js";
 import {isSubscriptionLimitError} from "./lib/subscription-errors.js";
 import * as Sentry from "@sentry/node";
@@ -210,6 +211,7 @@ app.use("/api/asistente-publico", asistentePublicoRouter);
 // ── Fase 1 — Semilla (todos los planes) ─────────────────────────────────────
 app.use(writeRateLimit);
 app.use("/api/clientes",           authenticate, clientesRouter);
+app.use("/api/fiscal", authenticate, fiscalRouter);
 app.use("/api/facturas",           authenticate, requireProductoActivo("facturacion", "facturacion_ilimitada"), facturasRouter);
 app.use("/api/contabilidad",       authenticate, contabilidadRouter);
 app.use("/api/reportes",           authenticate, reportesRouter);

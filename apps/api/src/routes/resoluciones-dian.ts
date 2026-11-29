@@ -1,3 +1,4 @@
+import {legacyFiscalBoundary} from '../middleware/fiscal-runtime.js';
 import { Router } from "express";
 import { db, resoluciones_dian } from "@workspace/db";
 import { eq, and, desc } from "drizzle-orm";
@@ -7,6 +8,7 @@ import { registrarResolucion as plemsiRegistrarResolucion, obtenerFoliosRestante
 import { getPlemsiCredentials, PlemsiNotConfiguredError } from "../services/get-plemsi-credentials.js";
 
 const router = Router();
+router.post('/',legacyFiscalBoundary);
 
 function requireAdmin(req: Request, res: Response, next: NextFunction) {
   if (req.userRole !== "admin") {

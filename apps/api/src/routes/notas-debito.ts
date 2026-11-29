@@ -1,3 +1,4 @@
+import {legacyFiscalBoundary} from '../middleware/fiscal-runtime.js';
 import {sql} from 'drizzle-orm';
 import {financialProtocol} from '../middleware/financial-protocol.js';
 import {siguienteNumeroAsiento} from "../services/contabilidad.service.js";
@@ -15,6 +16,7 @@ import { siguienteConsecutivo } from "../services/consecutivo.service.js";
 import { getPlemsiCredentials, PlemsiNotConfiguredError } from "../services/get-plemsi-credentials.js";
 
 const router = Router();
+router.post(['/factura/:facturaId','/:id/reenviar-dian'],legacyFiscalBoundary);
 
 function requireOperadorVentas(req: { userRole: string }, res: { status: (code: number) => { json: (body: unknown) => unknown } }): boolean {
   if (req.userRole === "admin" || req.userRole === "vendedor") return true;

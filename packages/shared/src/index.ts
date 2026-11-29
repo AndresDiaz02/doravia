@@ -5,3 +5,4 @@ export * from "./commercial-catalog.js";
 export * from "./commercial-economics.js";
 
 export * from "./financial-intent.js";
+export * from './fiscal.js';

@@ -208,6 +208,7 @@ export async function applyValuation(tx: FinancialTx, tenant: string, command: V
             await tx.update(productos).set({ costo_adquisicion: line.unit_cost }).where(and(eq(productos.id, line.product_id), eq(productos.tenant_id, tenant)));
         }
         else if (command.kind === 'issue' || command.kind === 'adjustment_loss' || command.kind === 'transfer' || command.kind === 'assembly') {
+            const [holds]=await tx.execute(sql`SELECT coalesce(sum(h.quantity),0)::text q FROM fe001_stock_holds h JOIN fe001_documents d ON d.id=h.document_id AND d.tenant_id=h.tenant_id WHERE h.tenant_id=${tenant}::uuid AND h.product_id=${line.product_id}::uuid AND h.warehouse_id=${line.warehouse_id}::uuid AND h.state='held' AND NOT (${command.reference_type??''}='factura' AND d.business_type='factura' AND d.business_id=${command.reference_id??null}::uuid)`);if(scaled(String(holds.q),4)>0n&&q>qty-scaled(String(holds.q),4))throw Error('FISCAL_STOCK_RESERVED');
             const v = issueValue(q, qty, value);
             await move(line, -q, -v);
             book += v;

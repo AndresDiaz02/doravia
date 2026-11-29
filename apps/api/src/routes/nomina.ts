@@ -1,3 +1,4 @@
+import {legacyFiscalBoundary} from '../middleware/fiscal-runtime.js';
 import { Router } from "express";
 import {
   db, empleados, contratos_empleado, nominas_periodo, nominas_detalle,
@@ -12,6 +13,7 @@ import { generarPdfColillaConsolidada } from "../services/pdf.service.js";
 import { listarNumeracionesNomina, registrarNumeracionNomina } from "../services/plemsi.service.js";
 
 const router = Router();
+router.post(['/periodos/:id/emitir','/alistamiento-plemsi/sincronizar-numeraciones'],legacyFiscalBoundary);
 
 // El modo de pruebas solo puede emitir contra la cuenta de pruebas configurada
 // por empresa. Producción es una decisión separada de infraestructura.

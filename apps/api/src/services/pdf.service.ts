@@ -177,7 +177,7 @@ export function generarPdfFactura(
 ): Readable {
   const doc = new PDFDocument({ margin: 50, size: "A4" });
 
-  encabezado(doc, tenant, "Factura Electrónica de Venta", factura.cufe ? `CUFE: ${factura.cufe.slice(0, 24)}…` : "Factura Electrónica de Venta");
+  encabezado(doc, tenant, factura.estado_dian === "simulado" ? "SIMULACIÓN - SIN VALIDEZ FISCAL" : "Factura Electrónica de Venta", factura.cufe ? `CUFE: ${factura.cufe.slice(0, 24)}…` : "Factura Electrónica de Venta");
 
   // Bloque número + fechas
   const y0 = doc.y;

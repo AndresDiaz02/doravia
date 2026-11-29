@@ -21,10 +21,10 @@ export type Entitlement = {
     source: string;
     subscription_id?: string;
 };
-export async function resolveEntitlements(tenant: TenantWithPlan, now = new Date()) {
-    const rows = await db.select({ subscription: product_subscriptions, plan: plans }).from(product_subscriptions).innerJoin(plans, eq(plans.id, product_subscriptions.plan_id)).where(eq(product_subscriptions.tenant_id, tenant.id));
+export async function resolveEntitlements(tenant: TenantWithPlan, now = new Date(),reader:Pick<typeof db,"select">=db) {
+    const rows = await reader.select({ subscription: product_subscriptions, plan: plans }).from(product_subscriptions).innerJoin(plans, eq(plans.id, product_subscriptions.plan_id)).where(eq(product_subscriptions.tenant_id, tenant.id));
     const ids = [...new Set(rows.map(r => r.plan.id))];
-    const features = ids.length ? await db.select().from(plan_features).where(inArray(plan_features.plan_id, ids)) : [];
+    const features = ids.length ? await reader.select().from(plan_features).where(inArray(plan_features.plan_id, ids)) : [];
     for (const row of rows) {
         const f = features.filter(x => x.plan_id === row.plan.id);
         if (f.length)

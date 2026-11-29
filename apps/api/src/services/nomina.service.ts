@@ -1,3 +1,4 @@
+import {allowLegacyFiscalFixture} from './fiscal/safety.js';
 import * as Sentry from "@sentry/node";
 import {
   db, empleados, nominas_periodo, nominas_detalle, documentos_soporte_nomina,
@@ -207,7 +208,6 @@ async function enviarNominaAPlemsi(
   detalle: NominaDetalle,
   empleado: Empleado,
   periodo: NominaPeriodo,
-  numeroSecuencial: number,
 ): Promise<{ ok: boolean; error?: string }> {
   const [config] = await db.select().from(nomina_plemsi_config)
     .where(eq(nomina_plemsi_config.tenant_id, tenant.id)).limit(1);
@@ -339,6 +339,7 @@ export async function emitirPeriodo(
   // Nunca enviar datos parciales al proveedor: este chequeo sucede antes de
   // consumir pool, crear asiento o reservar consecutivos.
   await validarAlistamientoParaEmitir(tenantId, detalles);
+  if(!await allowLegacyFiscalFixture(tenantId))throw new NominaEstadoError('PLEMSI_NO_LISTO','FE001_RECOVERY_REQUIRED: NOM001 debe adoptar el motor fiscal por empleado.');
 
   const [pool] = await db.select().from(pool_documentos_nomina_tenant).where(eq(pool_documentos_nomina_tenant.tenant_id, tenantId)).limit(1);
   if (!pool) throw new NominaEstadoError("POOL_INSUFICIENTE", "Tu empresa no tiene un pool de nómina activo.");
@@ -359,15 +360,14 @@ export async function emitirPeriodo(
   // Reserve all attempts atomically before any external request. A crash keeps
   // the reservation; never silently resend a possibly issued payroll period.
   await reservarCupoNomina(tenantId,periodo.id,detalles.length);
-  const [{ value: yaEmitidos }] = await db.select({ value: count() }).from(documentos_soporte_nomina).where(eq(documentos_soporte_nomina.tenant_id, tenantId));
-  let secuencial = Number(yaEmitidos) + 1;
+
 
   const advertencias: string[] = [];
   for (const detalle of detalles) {
     const empleado = empleadosMap.get(detalle.empleado_id);
     if (!empleado) { advertencias.push(`Empleado ${detalle.empleado_id} no encontrado — se omitió su emisión.`); continue; }
     try {
-      const resultado = await enviarNominaAPlemsi(tenant, detalle, empleado, periodo, secuencial++);
+      const resultado = await enviarNominaAPlemsi(tenant, detalle, empleado, periodo);
       if (!resultado.ok) advertencias.push(`${empleado.nombres} ${empleado.apellidos}: ${resultado.error}`);
     } catch (e) {
       advertencias.push(`${empleado.nombres} ${empleado.apellidos}: error inesperado al emitir.`);

@@ -62,9 +62,10 @@ interface Factura {
   neto_a_pagar: string;
   observaciones: string | null;
   asiento_id: string | null;
+  fiscal?: {id:string;label:string;simulated:boolean;state:string}|null;
   // Plemsi / DIAN
   plemsi_id: string | null;
-  estado_dian: "pendiente" | "emitida" | "error" | "no_aplica" | null;
+  estado_dian: "pendiente" | "emitida" | "error" | "no_aplica" | "simulado" | null;
   error_dian: string | null;
   cliente: ClienteInfo;
   items: ItemFactura[];
@@ -321,6 +322,7 @@ export function FacturaDetalle() {
 
   return (
     <div className="flex-1 space-y-6 p-6">
+      {factura.fiscal && <div role="status" className="rounded border border-amber-400 p-3"><p>{factura.fiscal.label}</p><Link to="/fiscal">Consultar estado e historial fiscal sin reenviar</Link></div>}
       {/* Cabecera */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
@@ -334,7 +336,7 @@ export function FacturaDetalle() {
             <div className="flex items-center gap-3 flex-wrap">
               <h1 className="text-xl font-semibold text-gray-900">{factura.numero}</h1>
               <Badge variant={ESTADO_BADGE[factura.estado] ?? "gray"}>
-                {ESTADO_LABEL[factura.estado] ?? factura.estado}
+                {factura.fiscal?.label ?? (factura.estado_dian === 'simulado' ? 'SIMULACIÓN — sin validez fiscal' : ESTADO_LABEL[factura.estado] ?? factura.estado)}
               </Badge>
               {factura.pagada_at && (
                 <Badge variant="green">Pagada</Badge>
@@ -405,13 +407,13 @@ export function FacturaDetalle() {
               Nota débito
             </Button>
           )}
-          {!isContador && factura.estado === "borrador" && (
+          {!factura.fiscal && !isContador && factura.estado === "borrador" && (
             <Button onClick={() => void handleReenviar()} disabled={reenviando}>
               <RefreshCw className={`h-4 w-4 ${reenviando ? "animate-spin" : ""}`} />
               {reenviando ? "Enviando..." : "Reenviar a DIAN"}
             </Button>
           )}
-          {(!isContador || user?.permisos_dian) && (factura.estado_dian === "error" || factura.estado_dian === "pendiente") && (
+          {!factura.fiscal && (!isContador || user?.permisos_dian) && (factura.estado_dian === "error" || factura.estado_dian === "pendiente") && (
             <Button variant="secondary" onClick={() => void handleReenviarDian()} disabled={reenviandoDian}>
               <RefreshCw className={`h-4 w-4 ${reenviandoDian ? "animate-spin" : ""}`} />
               {reenviandoDian ? "Enviando..." : "Reenviar a DIAN (Plemsi)"}

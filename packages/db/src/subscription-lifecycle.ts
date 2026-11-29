@@ -70,6 +70,9 @@ export async function installSubscriptionLifecycle(sql: Sql) {
       RETURN NEW;
     END IF;
     IF TG_TABLE_NAME='uso_ia' AND (data->>'tipo'='soporte_chat' OR data->>'status'='released') THEN RETURN NEW; END IF;
+    -- FE001 registered drafts adopt the COM002 fiscal ledger at preparation.
+    -- Active product checks above remain mandatory; ordinary legacy writes retain their limits.
+    IF TG_TABLE_NAME='facturas' AND EXISTS(SELECT 1 FROM fe001_draft_origins WHERE tenant_id=tid AND business_id=(data->>'id')::uuid) THEN RETURN NEW; END IF;
     stamp:=COALESCE((data->>'created_at')::timestamptz,statement_timestamp());
     FOREACH kind IN ARRAY (CASE WHEN TG_TABLE_NAME='facturas' THEN ARRAY['month','year'] ELSE ARRAY['month'] END) LOOP
       lim:=CASE WHEN TG_TABLE_NAME='uso_ia' THEN p.max_ia_docs_mes WHEN kind='month' THEN p.max_facturas_mes ELSE p.max_facturas_ano END;

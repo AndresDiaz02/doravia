@@ -1,3 +1,4 @@
+import {allowLegacyFiscalFixture} from './fiscal/safety.js';
 import { assertOwnedIds } from "./tenant-references.service.js";
 import * as Sentry from "@sentry/node";
 import { db, facturas, items_factura, resoluciones_dian, clientes, retenciones_factura, tenants, bodegas } from "@workspace/db";
@@ -72,6 +73,7 @@ export async function crearFactura(tenant: TenantWithPlan, input: CrearFacturaIn
   if(policy.length)throw Error('FE001_FISCAL_LOCAL_RECOVERY_REQUIRED: la política candidata no habilita emisión fiscal.');
   const legacy=await db.execute(sql`SELECT tenant_id FROM fin002_legacy_compat WHERE tenant_id=${tenant.id}::uuid AND enabled AND length(trim(evidence))>0`);
   if(!legacy.length)throw Error('VALUATION_OPENING_REQUIRED');
+  if(!await allowLegacyFiscalFixture(tenant.id))throw Error('FE001_FISCAL_RECOVERY_REQUIRED');
   // Guard numérico — lanza PlanLimitError si se superó el límite del mes
   await assertCanEmitirFactura(tenant);
 
@@ -341,6 +343,7 @@ export async function enviarAPlemsiSiAplica(
   itemsDB: ItemFactura[],
   resolucion: ResolucionDian,
 ): Promise<ResultadoPlemsi> {
+  if(!await allowLegacyFiscalFixture(tenant.id))throw Error('FE001_FISCAL_RECOVERY_REQUIRED');
   let plemsiCreds: { apiKey: string; ambiente: string };
   try {
     plemsiCreds = await getPlemsiCredentials(tenant.id);

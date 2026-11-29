@@ -148,6 +148,7 @@ export default function FundadorLayout() {
         </div>
 
         <nav className="flex items-center gap-1 bg-white/10 rounded-lg p-1">
+          <Link to="/fundador/fiscal" className="rounded-md px-4 py-2 text-sm text-white">Operación fiscal</Link>
           <Link to="/fundador/ventas" className={cn("flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-all", isSales ? "bg-white text-slate-900 shadow" : "text-white/70 hover:text-white hover:bg-white/10")}><KanbanSquare className="h-4 w-4" />Ventas</Link>
           <Link to="/fundador/cotizaciones" className={cn("flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-all", isQuotes ? "bg-white text-slate-900 shadow" : "text-white/70 hover:text-white hover:bg-white/10")}><FileText className="h-4 w-4" />Cotizaciones</Link>
           <Link

@@ -53,6 +53,7 @@ import { GlobalSearch, SearchTrigger } from "./GlobalSearch";
 const NAV_BASE: Array<{ to: string; label: string; icon: ElementType; feature?: string }> = [
   { to: "/dashboard",    label: "Dashboard",    icon: LayoutDashboard },
   { to: "/clientes",     label: "Clientes",     icon: Users },
+  { to:"/fiscal",label:"Seguimiento fiscal",icon:FileText },
   { to: "/facturas",      label: "Facturas",      icon: FileText },
   { to: "/notas-credito", label: "Notas crédito", icon: FileX },
   { to: "/notas-debito",  label: "Notas débito",  icon: Receipt },

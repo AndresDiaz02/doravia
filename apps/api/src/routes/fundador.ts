@@ -1,3 +1,4 @@
+import {fiscalOperationsMetrics} from '../services/fiscal/queries.js';
 import {subscriptionPolicy,subscriptionState} from "../lib/subscription-policy.js";
 import {subscriptionMetrics} from "../services/subscription-metrics.service.js";
 import {adoptLegacySubscriptions,setSubscriptionRestriction} from "../services/subscription-lifecycle.service.js";
@@ -18,6 +19,7 @@ import { eq, and, gte, lte, max, count, desc, sql, notInArray, inArray, isNull }
 import fundadorSalesRouter from "./fundador-sales.js";
 
 const router = Router();
+router.get('/fiscal/metricas',async(_req,res,next)=>{try{return res.json(await fiscalOperationsMetrics());}catch(e){next(e);}});
 router.use("/sales", fundadorSalesRouter);
 
 // POST /api/fundador/verify-pin — valida el PIN de acceso al panel

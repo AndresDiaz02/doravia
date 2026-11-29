@@ -5,6 +5,9 @@ import { ProtectedRoute } from "./components/ProtectedRoute";
 import { AppLayout } from "./components/AppLayout";
 import { Login } from "./pages/Login";
 import FundadorLayout from "./components/FundadorLayout";
+const Fiscal = lazy(()=>import('./pages/Fiscal'));
+const FundadorFiscal = lazy(()=>import('./pages/FundadorFiscal'));
+
 
 // Las pantallas operativas se descargan solo al abrirlas. Así la página de
 // ingreso no espera módulos como contabilidad, nómina o conciliación bancaria.
@@ -134,6 +137,7 @@ export default function App() {
               <Route path="/facturas/nueva" element={<SoloEscritura to="/facturas"><FacturaNueva /></SoloEscritura>} />
               <Route path="/facturas/:id" element={<FacturaDetalle />} />
               <Route path="/productos" element={<Productos />} />
+              <Route path="/fiscal" element={<RequiereRol allow={["admin","contador","vendedor"]}><Fiscal /></RequiereRol>} />
               <Route path="/contabilidad" element={<RequiereRol allow={["admin", "contador"]}><Contabilidad /></RequiereRol>} />
               <Route path="/bodegas" element={<Bodegas />} />
               <Route path="/inventario" element={<Inventario />} />
@@ -188,6 +192,7 @@ export default function App() {
 
             {/* Módulo Fundadores — layout propio dentro del ProtectedRoute */}
             <Route path="/fundador" element={<FundadorLayout />}>
+              <Route path="fiscal" element={<FundadorFiscal />} />
               <Route index element={<Navigate to="/fundador/ventas" replace />} />
               <Route path="ventas" element={<FundadorSales />} />
               <Route path="cotizaciones" element={<FundadorQuotes />} />

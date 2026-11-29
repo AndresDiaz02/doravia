@@ -1,3 +1,4 @@
+import {legacyFiscalBoundary} from '../middleware/fiscal-runtime.js';
 import {valuedDocumentIssue,reverseValuedSale} from "../services/valuation-documents.service.js";
 import {financialProtocol} from "../middleware/financial-protocol.js";
 import {financialOperation} from "../services/financial-operation.service.js";
@@ -17,6 +18,7 @@ import { getPlemsiCredentials, PlemsiNotConfiguredError } from "../services/get-
 import { puedeAdministrarPOS, puedeOperarDianPOS, puedeOperarTurno } from "../lib/pos-access.js";
 
 const router = Router();
+router.post('/cierre-dian/enviar',legacyFiscalBoundary);
 const METODOS_PAGO = ["efectivo", "tarjeta", "transferencia", "nequi", "daviplata"] as const;
 
 // ── Cajas ─────────────────────────────────────────────────────────────────────
@@ -592,6 +594,7 @@ router.post("/ventas", financialProtocol, async (req, res) => {
         tenant_id: req.tenantId,
         turno_id,
         caja_id,
+        created_at: new Date(),
         numero,
         consecutivo,
         cliente_id: cliente_id ?? null,
@@ -646,7 +649,7 @@ router.post("/ventas", financialProtocol, async (req, res) => {
     }
 
     if(!bodegaIdParaInventario&&productosVenta.some(i=>i.producto.tipo!=='servicio')){const compat=await tx.execute(sql`SELECT tenant_id FROM fin002_legacy_compat WHERE tenant_id=${req.tenantId}::uuid AND enabled AND length(trim(evidence))>0`);if(!compat.length)throw Error('BODEGA_EXPLICITA_REQUERIDA');}
-    const valuationHandled=bodegaIdParaInventario&&productosVenta.some(i=>i.producto.tipo!=="servicio")?await valuedDocumentIssue(tx,req.tenantId,"venta_pos",venta.id,bodegaIdParaInventario,new Date().toISOString().slice(0,10),productosVenta.filter(i=>i.producto.tipo!=="servicio").map(i=>({product_id:i.producto.id,quantity:String(i.cantidad)}))):false;
+    const valuationHandled=bodegaIdParaInventario&&productosVenta.some(i=>i.producto.tipo!=="servicio")?await valuedDocumentIssue(tx,req.tenantId,"venta_pos",venta.id,bodegaIdParaInventario,new Date(venta.created_at).toISOString().slice(0,10),productosVenta.filter(i=>i.producto.tipo!=="servicio").map(i=>({product_id:i.producto.id,quantity:String(i.cantidad)}))):false;
     if (bodegaIdParaInventario&&!valuationHandled) {
       for (const item of productosVenta) {
         if (item.producto.tipo === "servicio") continue;

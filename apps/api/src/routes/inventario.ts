@@ -1,3 +1,4 @@
+import {restrictedLegacyAIFeature} from '../services/ai/legacy.js';
 import valuationRouter from "./valuation.js";
 import {valuationPolicy,executeValuation} from "../services/valuation.service.js";
 import {financialProtocol} from "../middleware/financial-protocol.js";
@@ -6,9 +7,11 @@ import {verificarPeriodoAbierto} from "../services/contabilidad.service.js";
 import { Router, type Response } from "express";
 import { db, movimientos_inventario, bodegas, productos, gastos, ventas_pos, items_venta_pos } from "@workspace/db";
 import { eq, and, sql, desc, gte } from "drizzle-orm";
-import Anthropic from "@anthropic-ai/sdk";
+import type Anthropic from "@anthropic-ai/sdk";
+import {legacyAIClient} from "../services/ai/legacy.js";
 
 const router = Router();
+router.post('/consejo-pedido',restrictedLegacyAIFeature);
 router.use("/valoracion",valuationRouter);
 
 class StockInsuficienteError extends Error {}
@@ -595,7 +598,7 @@ Reglas:
 - Incluye mínimo 3 y máximo 10 productos en recomendaciones
 - Si un producto tiene 0 ventas en 30 días, no lo incluyas salvo que sea esencial`;
 
-    const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+    const anthropic = legacyAIClient;
     const message = await anthropic.messages.create({
       model: "claude-haiku-4-5-20251001",
       max_tokens: 1024,

@@ -1,17 +1,12 @@
 import {eq} from "drizzle-orm";
 import {PlanLimitError} from "@workspace/shared";
-import Anthropic from "@anthropic-ai/sdk";
+import type Anthropic from "@anthropic-ai/sdk";
+import {legacyAIClient} from "./ai/legacy.js";
 import { db, uso_ia } from "@workspace/db";
 import type { CategoriaGasto } from "@workspace/db";
 
-async function reserveIA(tenantId:string){
- try {const [row]=await db.insert(uso_ia).values({tenant_id:tenantId,tipo:"analizar_documento",status:"reserved"}).returning();return row.id;}
- catch(err){if((err as {cause?:{constraint_name?:string}}).cause?.constraint_name==="sub001_limit_exceeded")throw new PlanLimitError("El cupo de IA está reservado o agotado.");throw err;}
-}
-const client = new Anthropic({
-  apiKey: process.env.ANTHROPIC_API_KEY,
-  timeout: 30_000,
-});
+async function reserveIA(_tenantId:string):Promise<string>{throw new Error('AI001_REVIEW_SCHEMA_REQUIRED: usar el gateway con campos inciertos y revisión humana.');}
+const client = legacyAIClient;
 
 export interface ResultadoAnalisisDocumento {
   descripcion: string;
@@ -114,7 +109,7 @@ export async function analizarCompraProveedor(
 
   await db.update(uso_ia).set({status:"completed",tokens_entrada:message.usage.input_tokens,tokens_salida:message.usage.output_tokens}).where(eq(uso_ia.id,reservationId));
 
-  const textContent = message.content.find((c) => c.type === "text");
+  const textContent = message.content.find((c: {type:string;text?:string}) => c.type === "text");
   if (!textContent || textContent.type !== "text") throw new Error("El modelo no devolvió respuesta.");
 
   const raw = textContent.text.trim();
@@ -173,7 +168,7 @@ export async function parsearDescripcionFactura(
 
   await db.update(uso_ia).set({status:"completed",tokens_entrada:message.usage.input_tokens,tokens_salida:message.usage.output_tokens}).where(eq(uso_ia.id,reservationId));
 
-  const textContent = message.content.find((c) => c.type === "text");
+  const textContent = message.content.find((c: {type:string;text?:string}) => c.type === "text");
   if (!textContent || textContent.type !== "text") {
     throw new Error("El modelo no devolvió respuesta.");
   }
@@ -270,7 +265,7 @@ export async function analizarImagenFactura(
 
   await db.update(uso_ia).set({status:"completed",tokens_entrada:message.usage.input_tokens,tokens_salida:message.usage.output_tokens}).where(eq(uso_ia.id,reservationId));
 
-  const textContent = (message.content as Anthropic.ContentBlock[]).find((c) => c.type === "text");
+  const textContent = (message.content as Anthropic.ContentBlock[]).find((c: {type:string;text?:string}) => c.type === "text");
   if (!textContent || textContent.type !== "text") throw new Error("El modelo no devolvió respuesta.");
 
   const raw = textContent.text.trim();
@@ -316,7 +311,7 @@ export async function analizarDocumentoGasto(
   const outputTokens = message.usage.output_tokens;
   await db.update(uso_ia).set({status:"completed",tokens_entrada:inputTokens,tokens_salida:outputTokens}).where(eq(uso_ia.id,reservationId));
 
-  const textContent = message.content.find((c) => c.type === "text");
+  const textContent = message.content.find((c: {type:string;text?:string}) => c.type === "text");
   if (!textContent || textContent.type !== "text") {
     throw new Error("El modelo no devolvió una respuesta de texto.");
   }

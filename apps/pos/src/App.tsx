@@ -21,7 +21,8 @@ interface TurnoActivo {
   cajaConfig: CajaConfig | null;
 }
 
-type Vista = "venta" | "cartera" | "historial" | "citas" | "gastos" | "reportes" | "fiscal";
+const AI = lazy(()=>import("./pages/AI"));
+type Vista = "venta" | "cartera" | "historial" | "citas" | "gastos" | "reportes" | "fiscal" | "ai";
 
 function useTheme() {
   const [dark, setDark] = useState(() => localStorage.getItem("pos_theme") !== "light");
@@ -129,6 +130,7 @@ function AppInner() {
     ...(citasVisible   ? [{ id: "citas"   as Vista, label: "Agenda",   icon: <Calendar className="h-4 w-4" /> }] : []),
     { id: "historial", label: "Historial", icon: <Clock className="h-4 w-4" /> },
     { id: "gastos",    label: "Caja",      icon: <Wallet className="h-4 w-4" /> },
+    {id:"ai",label:"AI",icon:<BookOpen className="h-4 w-4"/>},
     {id:"fiscal",label:"Fiscal",icon:<BookOpen className="h-4 w-4"/>},
     { id: "reportes",  label: "Reportes",  icon: <BarChart2 className="h-4 w-4" /> },
   ];
@@ -211,6 +213,7 @@ function AppInner() {
         {vista === "citas"    && <Citas cajaId={turno.cajaId} onIrAVenta={() => setVista("venta")} />}
         {vista === "historial" && <HistorialVentas turnoId={turno.turnoId} />}
         {vista === "gastos"    && <GastosCaja turnoId={turno.turnoId} cajaId={turno.cajaId} />}
+        {vista === "ai" && <AI/>}
         {vista === "fiscal" && <Fiscal/>}
         {vista === "reportes"  && <Reportes turnoId={turno.turnoId} esAdministrador={user.role === "admin"} />}
         </Suspense>

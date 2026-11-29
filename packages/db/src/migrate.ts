@@ -1,3 +1,4 @@
+import {installAIIntegrity} from './ai-integrity.ts';
 import {installFiscalIntegrity} from './fiscal-integrity.ts';
 import {installAccountingCompletion} from "./accounting-completion.ts";
 import {installCommercialCatalog} from "./commercial-catalog.ts";
@@ -1130,6 +1131,8 @@ for (const table of tables) {
   const config = getTableConfig(table);
   expected.set(config.name, new Set(config.columns.map((c) => c.name)));
 }
+try {await installAIIntegrity(sql);}catch(error){console.error('AI001 migration failed; no activation performed.');throw error;}
+
 
 const rows = await sql<{ table_name: string; column_name: string }[]>`
   SELECT c.table_name, c.column_name

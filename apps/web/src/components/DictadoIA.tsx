@@ -68,38 +68,7 @@ export function DictadoIA({ onAplicar, disabled }: Props) {
   const [errorImg, setErrorImg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const iniciarMic = useCallback(() => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const w = window as any;
-    const SpeechRecognitionAPI = w.SpeechRecognition ?? w.webkitSpeechRecognition;
-
-    if (!SpeechRecognitionAPI) {
-      setError("Tu navegador no soporta dictado por voz. Escribe el texto manualmente.");
-      return;
-    }
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const rec: any = new SpeechRecognitionAPI();
-    rec.lang = "es-CO";
-    rec.continuous = false;
-    rec.interimResults = false;
-
-    rec.onresult = (e: any) => {
-      const transcript = Array.from(e.results as any[])
-        .map((r: any) => r[0].transcript as string)
-        .join(" ");
-      setTexto((prev) => (prev ? `${prev} ${transcript}` : transcript).trim());
-    };
-
-    rec.onerror = () => { setEstado("idle"); };
-    rec.onend   = () => { setEstado("idle"); };
-
-    recognitionRef.current = rec;
-    rec.start();
-    setEstado("escuchando");
-
-    timeoutRef.current = setTimeout(() => { rec.stop(); }, 10_000);
-  }, []);
+  const iniciarMic = useCallback(() => {setError('Dictado de audio restringido: falta validar proveedor, privacidad y presupuesto. Puedes escribir el texto para revisión.');}, []);
 
   const detenerMic = useCallback(() => {
     recognitionRef.current?.stop();

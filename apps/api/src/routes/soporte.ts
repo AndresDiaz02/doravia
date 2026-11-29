@@ -1,9 +1,10 @@
 import { Router } from "express";
-import Anthropic from "@anthropic-ai/sdk";
+import type Anthropic from "@anthropic-ai/sdk";
+import {legacyAIClient} from "../services/ai/legacy.js";
 import { db, uso_ia } from "@workspace/db";
 
 const router = Router();
-const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: 30_000 });
+const client = legacyAIClient;
 
 const SYSTEM_SOPORTE = `Eres el asistente de soporte de Doravia, un software colombiano de facturación electrónica, contabilidad y gestión empresarial.
 
@@ -70,19 +71,11 @@ router.post("/chat", async (req, res) => {
       messages: historial.map((m) => ({ role: m.role, content: m.content })),
     });
 
-    // Registrar uso (fire-and-forget — no bloqueamos la respuesta)
-    void db.insert(uso_ia).values({
-      tenant_id: req.tenantId,
-      tipo: "soporte_chat",
-      tokens_entrada: message.usage.input_tokens,
-      tokens_salida: message.usage.output_tokens,
-    }).catch(() => {});
-
-    const respuesta = message.content.find((c) => c.type === "text");
+    // Durable credit and token accounting is owned by the AI gateway.
+    const respuesta = message.content.find((c: {type:string;text?:string}) => c.type === "text");
     return res.json({ respuesta: respuesta?.type === "text" ? respuesta.text : "" });
   } catch (err) {
-    console.error("Error en soporte chat:", err);
-    return res.status(500).json({ error: "Error al procesar tu consulta. Intenta de nuevo." });
+    return res.status(409).json({code:"AI_SUPPORT_REVIEW_REQUIRED",error:"El soporte IA requiere permisos y presupuesto validados. Puedes contactar al equipo en soporte@doraviasoft.com; no repitas la solicitud para resolver un consumo desconocido."});
   }
 });
 

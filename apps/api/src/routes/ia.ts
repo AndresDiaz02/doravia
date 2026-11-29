@@ -1,3 +1,4 @@
+import {restrictedLegacyAIFeature} from '../services/ai/legacy.js';
 import { Router } from "express";
 import { assertCanUseIA } from "../guards/plan-limits.js";
 import { analizarDocumentoGasto, analizarCompraProveedor, parsearDescripcionFactura, analizarImagenFactura } from "../services/ia.service.js";
@@ -6,6 +7,7 @@ import { db, uso_ia } from "@workspace/db";
 import { ne, eq, and, count, gte, lt } from "drizzle-orm";
 
 const router = Router();
+router.post(['/analizar-imagen-factura','/analizar-documento','/analizar-compra','/parsear-descripcion'],restrictedLegacyAIFeature);
 
 function manejarErrorIA(err: unknown, res: import("express").Response) {
   if (err instanceof PlanLimitError)return res.status(403).json({error:err.message,code:err.code});

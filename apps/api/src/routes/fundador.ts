@@ -1,9 +1,12 @@
+import {contributionScenario} from '../services/ai/economics.js';
+import {aiMetrics,configureAIControl} from '../services/ai/management.js';
 import {fiscalOperationsMetrics} from '../services/fiscal/queries.js';
 import {subscriptionPolicy,subscriptionState} from "../lib/subscription-policy.js";
 import {subscriptionMetrics} from "../services/subscription-metrics.service.js";
 import {adoptLegacySubscriptions,setSubscriptionRestriction} from "../services/subscription-lifecycle.service.js";
 import { Router } from "express";
-import Anthropic from "@anthropic-ai/sdk";
+import type Anthropic from "@anthropic-ai/sdk";
+import {legacyAIClient} from "../services/ai/legacy.js";
 import {
   db, tenants, users, plans, plan_features, plan_feature_changes,
   tax_parameters, notification_queue, notifications,
@@ -19,6 +22,9 @@ import { eq, and, gte, lte, max, count, desc, sql, notInArray, inArray, isNull }
 import fundadorSalesRouter from "./fundador-sales.js";
 
 const router = Router();
+router.post('/ai/simular',(req,res)=>{try{return res.json(contributionScenario(req.body.revenue_net_minor,req.body.ai_minor,req.body.other_variable_minor));}catch{return res.status(422).json({code:'AI_ECONOMIC_INPUT_INVALID'});}});
+router.get('/ai/metricas',async(_req,res,next)=>{try{res.json(await aiMetrics());}catch(e){next(e);}});
+router.patch('/ai/control',async(req,res,next)=>{try{res.json(await configureAIControl(req.userId,req.body));}catch(e){next(e);}});
 router.get('/fiscal/metricas',async(_req,res,next)=>{try{return res.json(await fiscalOperationsMetrics());}catch(e){next(e);}});
 router.use("/sales", fundadorSalesRouter);
 
@@ -708,10 +714,7 @@ router.post("/ia", async (req, res, next) => {
     const { pregunta, contexto, historial } = req.body as { pregunta: string; contexto?: string; historial?: { role: "user" | "assistant"; content: string }[] };
     if (!pregunta?.trim()) { res.status(400).json({ error: "Campo requerido: pregunta." }); return; }
 
-    const apiKey = process.env.ANTHROPIC_API_KEY;
-    if (!apiKey) { res.status(503).json({ error: "Asistente IA no configurado." }); return; }
-
-    const anthropic = new Anthropic({ apiKey });
+    const anthropic = legacyAIClient;
 
     const mensajesPrevios = (historial ?? []).slice(-10).map((m) => ({
       role: m.role,

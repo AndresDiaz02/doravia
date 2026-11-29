@@ -1,3 +1,5 @@
+import aiCoreRouter from './routes/ai-core.js';
+import {aiLegacyContext} from './services/ai/legacy.js';
 import fiscalRouter from './routes/fiscal.js';
 import commercialCatalogRouter from "./routes/commercial-catalog.js";
 import {isSubscriptionLimitError} from "./lib/subscription-errors.js";
@@ -131,6 +133,7 @@ app.use(cors({
 }));
 
 app.use("/api/ia", express.json({ limit: "10mb" })); // imágenes y PDFs
+app.use("/api/ai", express.json({ limit: "1500kb" })); // 1 MiB PNG + base64 envelope; gateway validates decoded bounds
 app.use(express.json({ limit: "1mb" }));
 
 const loginRateLimit = rateLimit({
@@ -211,6 +214,7 @@ app.use("/api/asistente-publico", asistentePublicoRouter);
 // ── Fase 1 — Semilla (todos los planes) ─────────────────────────────────────
 app.use(writeRateLimit);
 app.use("/api/clientes",           authenticate, clientesRouter);
+app.use("/api/ai", authenticate, aiCoreRouter);
 app.use("/api/fiscal", authenticate, fiscalRouter);
 app.use("/api/facturas",           authenticate, requireProductoActivo("facturacion", "facturacion_ilimitada"), facturasRouter);
 app.use("/api/contabilidad",       authenticate, contabilidadRouter);
@@ -221,14 +225,14 @@ app.use("/api/usuarios",           authenticate, usuariosRouter);
 
 // ── Fase 2 — Raíz (requiere módulo de inventario) ───────────────────────────
 app.use("/api/bodegas",       authenticate, requirePlanFeature("inventario"),            bodegasRouter);
-app.use("/api/inventario",    authenticate, requirePlanFeature("inventario"),            inventarioRouter);
+app.use("/api/inventario",    authenticate, aiLegacyContext, requirePlanFeature("inventario"),            inventarioRouter);
 app.use("/api/alertas",       authenticate,                                              alertasRouter);
 
 // ── Fase 3 — Brote ──────────────────────────────────────────────────────────
 app.use("/api/recurrentes",    authenticate, requirePlanFeature("facturacion_recurrente"), recurrentesRouter);
 app.use("/api/cotizaciones",  authenticate, requirePlanFeature("cotizaciones"),            cotizacionesRouter);
 app.use("/api/gastos",        authenticate, requirePlanFeature("gastos"),                  gastosRouter);
-app.use("/api/ia",            authenticate, requirePlanFeature("ia_asistente"),            iaRouter);
+app.use("/api/ia",            authenticate, aiLegacyContext, requirePlanFeature("ia_asistente"),            iaRouter);
 app.use("/api/tutoriales",   authenticate, tutorialesRouter);
 app.use("/api/pagos/bold",         boldRouter);             // Doravia Bold subscriptions
 app.use("/api/pagos/cotizaciones", pagosCotizacionRouter); // tenant payment links (FASE 9.1)
@@ -244,13 +248,13 @@ app.use("/api/centros-costos", authenticate, requirePlanFeature("centros_costos"
 app.use("/api/ensamble",       authenticate, requirePlanFeature("ensamble"),        ensambleRouter);
 app.use("/api/cartera",        authenticate, requirePlanFeature("cartera_avanzada"), carteraRouter);
 app.use("/api/documentos",     authenticate, documentosRouter);
-app.use("/api/pos",            authenticate, requireProductoActivo("pos", "pos"), posRouter);
+app.use("/api/pos",            authenticate, aiLegacyContext, requireProductoActivo("pos", "pos"), posRouter);
 app.use("/api/audit-log",      authenticate, auditLogRouter);
 app.use("/api/mi-plan",        authenticate, miPlanRouter);
-app.use("/api/soporte",        authenticate, soporteRouter);
+app.use("/api/soporte",        authenticate, aiLegacyContext, soporteRouter);
 app.use("/api/remisiones",     authenticate, remisionesRouter);
 app.use("/api/contadores",     contadoresRouter); // registro público + rutas autenticadas internas
-app.use("/api/fundador",       requireFundador, fundadorRouter);
+app.use("/api/fundador",       requireFundador, aiLegacyContext, fundadorRouter);
 app.use("/api/notificaciones", authenticate, notificacionesRouter);
 app.use("/api/activos-fijos", authenticate, activosFijosRouter);
 app.use("/api/documentos-soporte", authenticate, documentosSoporteRouter);

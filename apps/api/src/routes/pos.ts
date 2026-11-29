@@ -1,3 +1,4 @@
+import {restrictedLegacyAIFeature} from '../services/ai/legacy.js';
 import {legacyFiscalBoundary} from '../middleware/fiscal-runtime.js';
 import {valuedDocumentIssue,reverseValuedSale} from "../services/valuation-documents.service.js";
 import {financialProtocol} from "../middleware/financial-protocol.js";
@@ -11,13 +12,15 @@ import { eq, and, desc, sql, count, ne, gte, lt, sum, between, inArray, ilike, o
 import { users } from "@workspace/db";
 import { crearAsientoVentaPOS, crearAsientoFiado, crearAsientoAbonoFiado, crearAsientoGastoCaja, crearAsientoDevolucionPOS, crearAsientoAnulacionVentaPOS, verificarPeriodoAbierto } from "../services/contabilidad.service.js";
 import { siguienteConsecutivo } from "../services/consecutivo.service.js";
-import Anthropic from "@anthropic-ai/sdk";
+import type Anthropic from "@anthropic-ai/sdk";
+import {legacyAIClient} from "../services/ai/legacy.js";
 import { completarIdempotencia, fallarIdempotencia, hashIdempotencyPayload, reconciliarIdempotencia, reservarIdempotencia } from "../services/idempotency.service.js";
 import { buildItems, calcularTotalesPlemsi, emitirDocumentoPOS, metodoPagoId } from "../services/plemsi.service.js";
 import { getPlemsiCredentials, PlemsiNotConfiguredError } from "../services/get-plemsi-credentials.js";
 import { puedeAdministrarPOS, puedeOperarDianPOS, puedeOperarTurno } from "../lib/pos-access.js";
 
 const router = Router();
+router.post('/cajas/:id/gramera-detectar',restrictedLegacyAIFeature);
 router.post('/cierre-dian/enviar',legacyFiscalBoundary);
 const METODOS_PAGO = ["efectivo", "tarjeta", "transferencia", "nequi", "daviplata"] as const;
 
@@ -101,7 +104,7 @@ router.post("/cajas/:id/gramera-detectar", async (req, res) => {
   if (!caja) return res.status(404).json({ error: "Caja no encontrada." });
 
   try {
-    const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+    const anthropic = legacyAIClient;
 
     const prompt = `Eres un experto en integración de básculas/grameras de punto de venta.
 

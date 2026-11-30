@@ -1,0 +1,23 @@
+import { Router } from 'express';
+import { db } from '@workspace/db';
+import { sql } from 'drizzle-orm';
+import { businessIntelligence } from '../services/intelligence/service.js';
+import { reportNarrative } from '../services/intelligence/recommendations.js';
+import { classificationSuggestions } from '../services/intelligence/classification.js';
+import { exportIntelligence } from '../services/intelligence/export.js';
+import { configureRule, listRules, evaluateAlerts, listAlerts, changeAlert } from '../services/intelligence/alerts.js';
+import type { Product } from '../services/subscription-lifecycle.service.js';
+const r = Router();
+const wrap = (fn: (q: any, s: any) => Promise<any>) => (q: any, s: any) => void fn(q, s).catch(() => s.status(409).json({ code: 'AI_ANALYSIS_REVIEW_REQUIRED', error: 'Análisis no disponible: revisa permisos contables, producto, fechas, campos, versión y calidad. No hubo ejecución financiera.' }));
+r.use((_q, s, next) => { s.header('Cache-Control', 'private, no-store'); next(); });
+r.post('/informe', wrap(async (q, s) => { const report = await businessIntelligence(q.tenantId, q.userId, q.body); return s.json({ report, narrative: reportNarrative(report) }); }));
+r.post('/exportar', wrap(async (q, s) => s.json(await exportIntelligence(q.tenantId, q.userId, q.body))));
+r.post('/clasificacion', wrap(async (q, s) => s.json(await classificationSuggestions(q.tenantId, q.userId, q.body))));
+r.get('/reglas', wrap(async (q, s) => s.json(await listRules(q.tenantId, q.userId, String(q.query.product) as Product))));
+r.patch('/reglas', wrap(async (q, s) => s.json(await configureRule(q.tenantId, q.userId, q.body, q.header('Idempotency-Key')))));
+r.post('/alertas/evaluar', wrap(async (q, s) => s.json(await evaluateAlerts(q.tenantId, q.userId, q.body, q.header('Idempotency-Key')))));
+r.get('/alertas', wrap(async (q, s) => { const { product, ...query } = q.query; return s.json(await listAlerts(q.tenantId, q.userId, String(product) as Product, query)); }));
+r.patch('/alertas/:id', wrap(async (q, s) => s.json(await changeAlert(q.tenantId, q.userId, q.params.id, q.body, q.header('Idempotency-Key')))));
+r.post('/ejecutar', (_q, s) => s.status(409).json({ code: 'AI_AUTONOMOUS_ACTIONS_DISABLED' }));
+export default r;
+export async function intelligenceMetrics() { return { data: await db.execute(sql `SELECT product,kind,status,quality,count(*)::int requests,min(duration_ms)::int min_ms,max(duration_ms)::int max_ms,percentile_disc(0.95) WITHIN GROUP(ORDER BY duration_ms) AS p95_ms FROM ai003_queries GROUP BY product,kind,status,quality`), alerts: await db.execute(sql `SELECT product,state,count(*)::int count FROM ai003_alerts GROUP BY product,state`), rules: await db.execute(sql `SELECT product,type,enabled,count(*)::int count FROM ai003_rules GROUP BY product,type,enabled`), private_financial_payloads_included: false, model_quality: null, production_metrics_verified: false }; }

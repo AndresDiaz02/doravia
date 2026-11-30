@@ -43,3 +43,11 @@ export async function financialSnapshot(tenantId: string, asOf: string) {
          tenant_id: tenantId, as_of: asOf, accounts, unbalanced_or_empty: diagnostics, inventory, warning: "Historical differences are diagnostic only. Current operational stock is not a reconstructed historical opening balance." };
     });
 }
+
+/** AI003: reuse FIN report primitives inside caller's authorized repeatable-read snapshot. */
+export async function financialAnalysisWithin(tx:import('./financial-operation.service.js').FinancialTx,tenant:string,from:string,to:string){
+ const {financialAccounts,financialQuality,reportFromAccounts}=await import('./financial-reports.service.js');
+ const rows=await financialAccounts(tenant,from,to,tx),quality=await financialQuality(tx,tenant,to);
+ const report=reportFromAccounts(rows,from,to);
+ return {totals:report.income.totales,quality,account_count:rows.length,accounts:rows.slice(0,25),scope:'recorded_ledger_only; not certified comprehensive financial statements'};
+}

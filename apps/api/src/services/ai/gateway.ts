@@ -57,12 +57,14 @@ export async function enqueueAI(tenant: string, actor: string, body: AIInput, ke
         const [owned] = await db.execute(sql `SELECT id FROM ai001_conversations WHERE tenant_id=${tenant}::uuid AND user_id=${actor}::uuid AND id=${body.conversation_id}::uuid AND product=${body.product} AND expires_at>clock_timestamp()`);
         if (!owned)
             throw Error('AI_CONVERSATION_NOT_OWNED');
-        const history = await db.execute(sql `SELECT m.role,m.content_encrypted,o.task,o.auth_stamp FROM ai001_messages m JOIN ai001_operations o ON o.tenant_id=m.tenant_id AND o.id=m.operation_id WHERE m.tenant_id=${tenant}::uuid AND m.conversation_id=${body.conversation_id}::uuid AND o.user_id=${actor}::uuid AND m.expires_at>clock_timestamp() ORDER BY m.created_at DESC,m.id DESC LIMIT 4`);
+        const history = await db.execute(sql `SELECT m.role,m.content_encrypted,o.task,o.auth_stamp,o.context_encrypted FROM ai001_messages m JOIN ai001_operations o ON o.tenant_id=m.tenant_id AND o.id=m.operation_id WHERE m.tenant_id=${tenant}::uuid AND m.conversation_id=${body.conversation_id}::uuid AND o.user_id=${actor}::uuid AND m.expires_at>clock_timestamp() ORDER BY m.created_at DESC,m.id DESC LIMIT 4`);
         for (const h of history.reverse()) {
             const authority = await db.transaction(tx => authorizeAI(tx, tenant, actor, body.product, h.task as AITask));
             assertAIContextStamp(h.auth_stamp, authority);
             const data = JSON.parse(decrypt(String(h.content_encrypted)));
-            context.push({ source: 'own_conversation', role: h.role, untrusted_text: typeof data.text === 'string' ? data.text : '', quality: 'untrusted_model_or_user_content' });
+            const historicalContext=JSON.parse(decrypt(String(h.context_encrypted)));
+            const historicalFinancial=Array.isArray(historicalContext)&&historicalContext.some(c=>c?.data_classification==='financial'||['orbita.financial_snapshot','orbita.expenses','orbita.receivables','pos.turns'].includes(c?.tool));
+            context.push({ data_classification:historicalFinancial||['financial_analysis','accounting_reasoning','report'].includes(String(h.task))?'financial':'business',source: 'own_conversation', role: h.role, untrusted_text: typeof data.text === 'string' ? data.text : '', quality: 'untrusted_model_or_user_content' });
         }
     }
     for (const t of body.tools ?? [])
@@ -85,7 +87,7 @@ export async function enqueueAI(tenant: string, actor: string, body: AIInput, ke
             throw Error('AI_DISABLED_OR_FALLBACK_UNAPPROVED');
         if (policy.privacy_reviewed !== true || !Array.isArray(policy.allowed_data) || !policy.allowed_data.includes('business'))
             throw Error('AI_PRIVACY_REVIEW_REQUIRED');
-        if (['financial_analysis', 'accounting_reasoning', 'report'].includes(body.task) && !policy.allowed_data.includes('financial'))
+        if ((['financial_analysis', 'accounting_reasoning', 'report'].includes(body.task) || (minimized as any[]).some(c=>c?.data_classification==='financial')) && !policy.allowed_data.includes('financial'))
             throw Error('AI_FINANCIAL_DATA_RESTRICTED');
         const retention = positiveInt(policy.retention_seconds, 31536000), units = positiveInt(task.credit_units), timeout = positiveInt(policy.timeout_ms, 30000);
         const [model] = await tx.execute(sql `SELECT * FROM ai001_models WHERE id=${task.model_id}`);

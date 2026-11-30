@@ -1,3 +1,4 @@
+import {installFinancialIntelligence} from './financial-intelligence.js';
 import {installAIAssistant} from './ai-assistant.js';
 import {installAIIntegrity} from './ai-integrity.ts';
 import {installFiscalIntegrity} from './fiscal-integrity.ts';
@@ -1136,6 +1137,7 @@ try {await installAIIntegrity(sql);}catch(error){console.error('AI001 migration 
 
 
 await installAIAssistant(sql);
+await installFinancialIntelligence(sql);
 
 const rows = await sql<{ table_name: string; column_name: string }[]>`
   SELECT c.table_name, c.column_name

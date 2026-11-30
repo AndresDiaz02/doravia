@@ -1,3 +1,4 @@
+import intelligenceRouter from './ai-intelligence.js';
 import assistantRouter from './ai-assistant.js';
 import { authorizeAI } from '../services/ai/authorization.js';
 import { Router } from 'express';
@@ -24,6 +25,7 @@ async function auditDenial(req: import('express').Request, error: unknown) {
     catch { /* No payload or secret is logged when the audit database is unavailable. */ }
 }
 const fail = (res: any) => res.status(409).json({ code: 'AI_ACTION_REVIEW_REQUIRED', error: 'IA no disponible: revisa permisos, plan, privacidad, créditos o presupuesto. No se confirmó otra llamada.' });
+router.use('/analisis',intelligenceRouter);
 router.use(assistantRouter);
 router.use((_req,res,next)=>{res.header('Cache-Control','private, no-store');next();});
 router.get('/disponibilidad', async (req, res) => {

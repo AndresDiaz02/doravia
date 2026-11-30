@@ -1,3 +1,4 @@
+import {AIAssistantDock} from '../../web/src/components/AIAssistantDock';
 import { useState, useEffect, useCallback, useRef, lazy, Suspense } from "react";
 import { ShoppingCart, BookOpen, Clock, LogOut, Calendar, Sun, Moon, Wallet, BarChart2, Bell, X } from "lucide-react";
 import { AuthProvider, useAuth } from "./lib/auth";
@@ -213,12 +214,13 @@ function AppInner() {
         {vista === "citas"    && <Citas cajaId={turno.cajaId} onIrAVenta={() => setVista("venta")} />}
         {vista === "historial" && <HistorialVentas turnoId={turno.turnoId} />}
         {vista === "gastos"    && <GastosCaja turnoId={turno.turnoId} cajaId={turno.cajaId} />}
-        {vista === "ai" && <AI/>}
+        {vista === "ai" && <div className="h-full overflow-auto"><AI/></div>}
         {vista === "fiscal" && <Fiscal/>}
         {vista === "reportes"  && <Reportes turnoId={turno.turnoId} esAdministrador={user.role === "admin"} />}
         </Suspense>
       </div>
 
+      {vista!=='ai'&&<AIAssistantDock fetcher={apiFetch} product="pos" scope={[user.tenantId,user.id,user.role,user.planSlug].join(':')} path={'/'+vista}/>}
       {showCierre && (
         <Suspense fallback={null}><CierreTurno
           turnoId={turno.turnoId}

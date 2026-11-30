@@ -1,0 +1,24 @@
+import { Router } from 'express';
+import { assistantKnowledge } from '../services/ai/knowledge.js';
+import { FORMATS } from '../services/ai/assistant-contracts.js';
+import { readAIAttachment,findAIIntent,listAIConversations,renameAIConversation,conversationMessages,createAIArtifact,editAIArtifact,readAIArtifact,listAIArtifacts,downloadAIReview,operationProgress } from '../services/ai/assistant.service.js';
+import type { Product } from '../services/subscription-lifecycle.service.js';
+const r=Router();
+r.use((_q,s,next)=>{s.header('Cache-Control','private, no-store');next();});
+const fail=(res:any)=>res.status(409).json({code:'AI_ASSISTANT_REVIEW_REQUIRED',error:'Revisa permisos vigentes, retención, versión y campos. No se ejecutó una operación empresarial.'});
+const route=(fn:(req:any,res:any)=>Promise<any>)=>(req:any,res:any)=>{void fn(req,res).catch(()=>{if(res.headersSent)return res.end();return fail(res);});};
+r.get('/solicitudes/:id/adjunto',route(async(q,s)=>s.header('X-Content-Type-Options','nosniff').json(await readAIAttachment(q.tenantId,q.userId,q.params.id))));
+r.get('/intenciones/:key',route(async(q,s)=>{const o=await findAIIntent(q.tenantId,q.userId,q.params.key);return o?s.json(o):s.status(404).json({error:'Intención no encontrada.'});}));
+r.get('/conocimiento',route(async(q,s)=>s.json({...await assistantKnowledge(q.tenantId,q.userId,String(q.query.product) as Product),formats:FORMATS})));
+r.get('/conversaciones',route(async(q,s)=>{const {product,...query}=q.query;return s.json(await listAIConversations(q.tenantId,q.userId,String(product) as Product,query));}));
+r.patch('/conversaciones/:id',route(async(q,s)=>s.json(await renameAIConversation(q.tenantId,q.userId,q.params.id,q.body,q.header('Idempotency-Key')))));
+r.get('/conversaciones/:id/mensajes',route(async(q,s)=>s.json(await conversationMessages(q.tenantId,q.userId,q.params.id,q.query))));
+r.get('/conversaciones/:id/borradores',route(async(q,s)=>s.json(await listAIArtifacts(q.tenantId,q.userId,q.params.id,q.query))));
+r.post('/borradores',route(async(q,s)=>s.status(201).json(await createAIArtifact(q.tenantId,q.userId,q.body,q.header('Idempotency-Key')))));
+r.get('/borradores/:id',route(async(q,s)=>s.json(await readAIArtifact(q.tenantId,q.userId,q.params.id))));
+r.patch('/borradores/:id',route(async(q,s)=>s.json(await editAIArtifact(q.tenantId,q.userId,q.params.id,q.body,q.header('Idempotency-Key')))));
+r.get('/borradores/:id/descargar',route(async(q,s)=>{const d=await downloadAIReview(q.tenantId,q.userId,q.params.id);return s.header('Content-Disposition',`attachment; filename="${d.filename}"`).header('Cache-Control','private, no-store').json(d.document);}));
+r.post('/borradores/:id/ejecutar',(_q,s)=>s.status(409).json({code:'AI_AUTONOMOUS_ACTIONS_DISABLED'}));
+// One bounded authorized SSE snapshot per connection. Poll/reconnect only reads; never dispatches.
+r.get('/solicitudes/:id/eventos',route(async(q,s)=>{const event=await operationProgress(q.tenantId,q.userId,q.params.id);s.header('Content-Type','text/event-stream').header('Cache-Control','private, no-store').header('X-Accel-Buffering','no');s.write(`event: status\nid: ${event.id}:${event.state}\ndata: ${JSON.stringify({id:event.id,state:event.state,protocol:event.protocol,provider_token_stream:false,simulated:true})}\n\n`);if(event.state==='succeeded'){const text=String(event.operation.result?.text??'').slice(0,4096);for(let i=0;i<text.length;i+=1024){if(s.destroyed)return;await operationProgress(q.tenantId,q.userId,q.params.id);s.write(`event: fragment\ndata: ${JSON.stringify({text:text.slice(i,i+1024),replay_from_persisted:true,simulated:true})}\n\n`);}}s.end(`event: complete\ndata: ${JSON.stringify({state:event.state,provider_token_stream:false})}\n\n`);}));
+export default r;

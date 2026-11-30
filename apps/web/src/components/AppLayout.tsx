@@ -1,3 +1,4 @@
+import {AIAssistantDock} from './AIAssistantDock';
 import {SubscriptionStatus} from "./SubscriptionStatus";
 import { type ElementType, useState, type FormEvent, useRef, useEffect, useCallback } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -613,6 +614,7 @@ export function AppLayout() {
 
       {/* Chat de soporte flotante */}
       <SoporteChat currentPath={location.pathname} />
+      {location.pathname!=='/ai'&&<AIAssistantDock fetcher={apiFetch} product={plan?.product==='origen'?'facturacion':plan?.product??'erp'} scope={[tenant?.id,user?.id,user?.role,user?.permisos_contables,plan?.slug].join(':')} path={location.pathname}/>}
 
       {/* Búsqueda global */}
       <GlobalSearch />

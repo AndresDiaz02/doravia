@@ -1,4 +1,4 @@
-import { validatePNGContainer } from './png.js';
+import { validatePNGContainer, normalizeAIPNG } from './png.js';
 import { exactObject } from './contracts.js';
 const SECRET = /(?:sk-(?:ant-)?[a-zA-Z0-9_-]{12,}|-----BEGIN .*PRIVATE KEY|Bearer\s+\S+|(?:api[_ -]?key|password|contraseña|client_secret)\s*[:=]\s*\S+)/i;
 export function minimizeAI(value: unknown, depth = 0): unknown {
@@ -39,7 +39,7 @@ export function validateAIInput(input: unknown) {
         if (!w || !h || w > 2048 || h > 2048)
             throw Error('AI_IMAGE_RESOLUTION_LIMIT');
         validatePNGContainer(buffer);
-        result.document = { media_type: 'image/png', base64: d.base64, pages: 1, width: w, height: h };
+        result.document = { media_type: 'image/png', base64: normalizeAIPNG(buffer).toString('base64'), pages: 1, width: w, height: h };
     }
     return result;
 }

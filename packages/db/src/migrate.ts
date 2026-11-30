@@ -1,3 +1,4 @@
+import {installAIAssistant} from './ai-assistant.js';
 import {installAIIntegrity} from './ai-integrity.ts';
 import {installFiscalIntegrity} from './fiscal-integrity.ts';
 import {installAccountingCompletion} from "./accounting-completion.ts";
@@ -1133,6 +1134,8 @@ for (const table of tables) {
 }
 try {await installAIIntegrity(sql);}catch(error){console.error('AI001 migration failed; no activation performed.');throw error;}
 
+
+await installAIAssistant(sql);
 
 const rows = await sql<{ table_name: string; column_name: string }[]>`
   SELECT c.table_name, c.column_name

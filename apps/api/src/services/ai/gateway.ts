@@ -1,3 +1,5 @@
+import {navigationContext} from './knowledge.js';
+import {ownedAIConversation} from './assistant-access.js';
 import { randomUUID } from 'node:crypto';
 import { db } from '@workspace/db';
 import { sql } from 'drizzle-orm';
@@ -48,7 +50,10 @@ export async function enqueueAI(tenant: string, actor: string, body: AIInput, ke
     if (prior)
         return publicAIOperation(prior);
     const context: any[] = [];
+    const guide=await navigationContext(tenant,actor,body.product,String((input as any).navigation??''));
+    if(guide)context.push(guide);
     if (body.conversation_id) {
+        await db.transaction(tx=>ownedAIConversation(tx,tenant,actor,body.conversation_id!,true));
         const [owned] = await db.execute(sql `SELECT id FROM ai001_conversations WHERE tenant_id=${tenant}::uuid AND user_id=${actor}::uuid AND id=${body.conversation_id}::uuid AND product=${body.product} AND expires_at>clock_timestamp()`);
         if (!owned)
             throw Error('AI_CONVERSATION_NOT_OWNED');
@@ -107,6 +112,7 @@ export async function enqueueAI(tenant: string, actor: string, body: AIInput, ke
         const [clock] = await tx.execute(sql `SELECT clock_timestamp()::text AS stamp`);
         const expires = new Date(new Date(String(clock.stamp)).getTime() + retention * 1000);
         if (conversation) {
+            await ownedAIConversation(tx,tenant,actor,conversation,true);
             const [c] = await tx.execute(sql `SELECT * FROM ai001_conversations WHERE tenant_id=${tenant}::uuid AND id=${conversation}::uuid AND user_id=${actor}::uuid AND product=${body.product} AND expires_at>clock_timestamp() FOR SHARE`);
             if (!c)
                 throw Error('AI_CONVERSATION_NOT_OWNED');

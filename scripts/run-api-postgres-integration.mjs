@@ -78,13 +78,17 @@ try {
     throw new Error("El servidor PostgreSQL conectado no es la base local efímera esperada.");
   }
 
+  const [coordinator] = await sql`SELECT pg_try_advisory_lock(hashtext(current_database()),hashtext('doravia:qa:schema-reset')) AS acquired`;
+  if(coordinator.acquired!==true)throw Error('QA_SCHEMA_IN_USE: another suite owns this synthetic database. No schema reset performed.');
   await sql.unsafe("DROP SCHEMA public CASCADE");
   await sql.unsafe("CREATE SCHEMA public");
   await sql.unsafe("GRANT ALL ON SCHEMA public TO CURRENT_USER");
-} finally {
+} catch(error) {
   await sql.end();
+  throw error;
 }
 
+try {
 for (const args of [
   // La migración incremental presupone el esquema base. Este push solo puede
   // ejecutarse después de la validación estricta de la base local efímera.
@@ -108,3 +112,5 @@ for (const args of [
   }
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
+
+} finally {await sql.end();} // Session advisory lock covers reset, migrations and the full serialized suite.

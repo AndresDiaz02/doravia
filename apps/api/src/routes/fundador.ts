@@ -1,3 +1,4 @@
+import {assistantMetrics} from '../services/ai/assistant.service.js';
 import {contributionScenario} from '../services/ai/economics.js';
 import {aiMetrics,configureAIControl} from '../services/ai/management.js';
 import {fiscalOperationsMetrics} from '../services/fiscal/queries.js';
@@ -22,6 +23,7 @@ import { eq, and, gte, lte, max, count, desc, sql, notInArray, inArray, isNull }
 import fundadorSalesRouter from "./fundador-sales.js";
 
 const router = Router();
+router.get('/ai/asistente-metricas', async (_req,res)=>{try{return res.json(await assistantMetrics());}catch{return res.status(409).json({error:'Métricas no disponibles'});}});
 router.post('/ai/simular',(req,res)=>{try{return res.json(contributionScenario(req.body.revenue_net_minor,req.body.ai_minor,req.body.other_variable_minor));}catch{return res.status(422).json({code:'AI_ECONOMIC_INPUT_INVALID'});}});
 router.get('/ai/metricas',async(_req,res,next)=>{try{res.json(await aiMetrics());}catch(e){next(e);}});
 router.patch('/ai/control',async(req,res,next)=>{try{res.json(await configureAIControl(req.userId,req.body));}catch(e){next(e);}});

@@ -39,6 +39,14 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: API typecheck
         run: pnpm --filter @workspace/api build
+      - name: ERP typecheck
+        run: pnpm --filter @workspace/web exec tsc --noEmit
+      - name: POS typecheck
+        run: pnpm --filter @workspace/pos exec tsc --noEmit
+      - name: Migration typecheck
+        run: pnpm exec tsc --noEmit --skipLibCheck --target es2022 --module nodenext --moduleResolution nodenext --allowImportingTsExtensions --esModuleInterop --types node --typeRoots packages/db/node_modules/@types packages/db/src/migrate.ts
+      - name: Backup safety contracts (synthetic only)
+        run: node --test scripts/ops-backup-safety.test.mjs
       - name: API tests
         run: pnpm --filter @workspace/api test
         env:

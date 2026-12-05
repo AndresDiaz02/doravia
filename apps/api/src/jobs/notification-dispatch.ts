@@ -1,3 +1,4 @@
+import {registerOperationalCron} from '../ops/jobs.js';
 import cron from "node-cron";
 import { randomUUID } from "node:crypto";
 import { and, eq, lte, or, isNull, sql } from "drizzle-orm";
@@ -43,4 +44,4 @@ export async function procesarNotificacionesEmail(now = new Date(), sender: (p: 
         }
     }
 }
-export function iniciarCronNotificaciones() { cron.schedule("*/5 * * * *", () => { void procesarNotificacionesEmail().catch(() => console.error("[SUB001] Notification queue retained for retry.")); }); }
+export function iniciarCronNotificaciones(){return registerOperationalCron("notifications","*/5 * * * *",()=>procesarNotificacionesEmail());}

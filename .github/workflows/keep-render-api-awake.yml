@@ -14,8 +14,7 @@ jobs:
   healthcheck:
     runs-on: ubuntu-latest
     # Render Free puede tardar más de un minuto en despertar tras una pausa o despliegue.
-    # Este trabajo mantiene caliente la API; no debe generar correos por una
-    # indisponibilidad transitoria. Los errores quedan como warning en el run.
+    # Reintentos acotados para cold starts; agotarlos debe dejar un check fallido.
     timeout-minutes: 10
     steps:
       - name: Verify API health
@@ -28,4 +27,5 @@ jobs:
             echo "Intento ${attempt}/4 sin respuesta; se reintentará."
             sleep 20
           done
-          echo "::warning::La API no respondió al monitor. El flujo se completa para evitar alertas repetitivas por cold starts."
+          echo "::error::La API no respondió después de los reintentos acotados."
+          exit 1

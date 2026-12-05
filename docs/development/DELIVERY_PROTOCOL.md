@@ -4,3 +4,7 @@ Verificar espacio e inodos antes de instalar, suites, builds y ZIP. Estimar nece
 
 
 Restricciones permanentes: sin push, PR, merge hacia main, despliegue, producción, datos/credenciales reales, cobros, emisiones, contratos externos o IA facturable salvo autorización posterior explícita y específica. No alterar precios, contratos históricos, políticas contables, cierres o bloqueos FE002. Ningún simulador acredita cumplimiento legal/fiscal o calidad semántica real.
+
+
+## OPS001 — evidencia y custodia
+Verificar SHA de base en DELIVERY y hashes de14 bundles previos antes/después. Conservar bundle completo nuevo y clon independiente con fsck --full y comparación de fuentes. ZIP con evidencias/logs fallidos, hashes y bundles, sin clave AES privada ni tokens de sesión de navegador. Original ZIP COM002 permanece no recuperado; no sustituir esa afirmación por su contenido recuperado. Estimar espacio antes de ZIP/builds/PG y detener operación afectada si falta; originales y logs siempre persistentes. RPO/RTO locales no son compromisos externos.

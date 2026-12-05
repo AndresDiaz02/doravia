@@ -1,3 +1,5 @@
+import {installOperationalResilience} from './operational-resilience.js';
+import {migrationURL,acquireMigrationLock,migrationWait} from './migration-lock.js';
 import {installPayrollIntegrity} from './payroll-integrity.js';
 import {installFinancialIntelligence} from './financial-intelligence.js';
 import {installAIAssistant} from './ai-assistant.js';
@@ -35,7 +37,8 @@ if (!process.env.DATABASE_URL) {
   }
 }
 
-const sql = postgres(process.env.DATABASE_URL!);
+const url=migrationURL(process.env);
+const sql = postgres(url,{max:1,prepare:false,connect_timeout:5,connection:{application_name:'doravia-migrate',statement_timeout:120000,lock_timeout:10000}});
 
 const migrations = [
   `ALTER TABLE plans ADD COLUMN IF NOT EXISTS max_empleados smallint`,
@@ -1083,15 +1086,18 @@ const migrations = [
 
 ];
 
-for (const migration of migrations) {
+let releaseLock:(()=>Promise<void>)|undefined;
+try{
+releaseLock=await acquireMigrationLock(url,migrationWait(process.env));
+for (const [index,migration] of migrations.entries()) {
   try {
     await sql.unsafe(migration);
-    console.log("✓", migration.slice(0, 70));
+    console.log(JSON.stringify({event:"migration_statement_completed",index:index+1}));
   } catch (e) {
     console.error("✗ MIGRACIÓN FALLIDA — abortando deploy");
-    console.error(e instanceof Error ? e.message : e);
-    await sql.end();
-    process.exit(1);
+    console.error("MIGRATION_STATEMENT_FAILED");
+
+    throw Error("MIGRATION_FAILED");
   }
 }
 
@@ -1099,29 +1105,29 @@ for (const migration of migrations) {
 try { await installTenantIntegrity(sql); }
 catch (err) {
   console.error("SEC004 integrity migration failed; no business data was repaired or deleted.");
-  console.error(err instanceof Error ? err.message : "Unknown integrity error");
-  await sql.end();
-  process.exit(1);
+
+
+  throw Error("MIGRATION_FAILED");
 }
 
 try { await installBoldPaymentIntegrity(sql); }
 catch (err) {
   console.error("PAY002 migration failed; existing payments preserved.");
-  console.error(err instanceof Error ? err.message : "Unknown payment migration error");
-  await sql.end(); process.exit(1);
+
+   throw Error("MIGRATION_FAILED");
 }
 
 try { await installSubscriptionLifecycle(sql); }
-catch(err){console.error("SUB001 additive migration failed; business data preserved.");console.error(err instanceof Error?err.message:"Unknown error");await sql.end();process.exit(1);}
+catch(err){console.error("SUB001 additive migration failed; business data preserved.");throw Error("MIGRATION_FAILED");}
 try { await installFinancialIntegrity(sql); }
-catch(err){console.error("FIN001 additive migration failed; business data preserved.");console.error(err instanceof Error?err.message:"Unknown error");await sql.end();process.exit(1);}
+catch(err){console.error("FIN001 additive migration failed; business data preserved.");throw Error("MIGRATION_FAILED");}
 
 
-try {await installCommercialCatalog(sql);}catch(err){console.error("COM002 additive migration failed");console.error(err instanceof Error?err.message:"Unknown");await sql.end();process.exit(1);}
+try {await installCommercialCatalog(sql);}catch(err){console.error("COM002 additive migration failed");throw Error("MIGRATION_FAILED");}
 
-try {await installAccountingCompletion(sql);}catch(err){console.error("FIN002 additive migration failed");console.error(err instanceof Error?err.message:"Unknown");await sql.end();process.exit(1);}
+try {await installAccountingCompletion(sql);}catch(err){console.error("FIN002 additive migration failed");throw Error("MIGRATION_FAILED");}
 
-try {await installFiscalIntegrity(sql);}catch(err){console.error('FE001 additive migration failed');console.error(err instanceof Error?err.message:'Unknown');await sql.end();process.exit(1);}
+try {await installFiscalIntegrity(sql);}catch(err){console.error('FE001 additive migration failed');throw Error("MIGRATION_FAILED");}
 
 // ── Verificación de drift entre schema Drizzle y BD real ─────────────────────
 // Si falta cualquier tabla o columna definida en el schema → el deploy aborta.
@@ -1175,11 +1181,14 @@ if (drift.length > 0) {
     console.error("  •", d);
   }
   console.error("\nSolución: agrega el ALTER TABLE o CREATE TABLE correspondiente a migrate.ts");
-  await sql.end();
-  process.exit(1);
+
+  throw Error("MIGRATION_FAILED");
 }
 
+await installOperationalResilience(sql);
 console.log("✓ Schema Drizzle coincide con la BD — sin drift");
-await sql.end();
+
 console.log("Migración completada.");
-process.exit(0);
+
+
+}catch(error){console.error(JSON.stringify({event:"migration_failed",code:error instanceof Error&&["MIGRATION_COORDINATOR_BUSY","DIRECT_MIGRATION_CONNECTION_REQUIRED"].includes(error.message)?error.message:"MIGRATION_FAILED"}));process.exitCode=1;}finally{try{await sql.end({timeout:5});}finally{await releaseLock?.();}}

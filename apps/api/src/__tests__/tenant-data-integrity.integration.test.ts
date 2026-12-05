@@ -20,6 +20,8 @@ describe("SEC-004 tenant-owned relationships (PostgreSQL)", () => {
   let token: string;
   const fixture: Record<string, string[]> = {};
   let globalAccount: string;
+  const referenceDate=process.env.DORAVIA_QA_REFERENCE_DATE??'2026-11-26';
+  if(!/^202[6-9]-\d{2}-\d{2}$/.test(referenceDate)||new Date(referenceDate+'T12:00:00Z').toISOString().slice(0,10)!==referenceDate)throw Error('Invalid explicit SEC004 fixture reference date');
 
   async function request(path: string, body?: unknown, credential = token) {
     const response = await fetch(`${base}${path}`, { method: body === undefined ? "GET" : "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${credential}` }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
@@ -50,8 +52,8 @@ describe("SEC-004 tenant-owned relationships (PostgreSQL)", () => {
       const [center] = await d.db.insert(d.centros_costos).values({ tenant_id: tenant[i], codigo: "S4", nombre: `Center ${i}` }).returning(); remember("centros_costos", center.id);
       const [account] = await d.db.insert(d.cuentas_contables).values({ tenant_id: tenant[i], codigo: "9999", nombre: `Private account ${i}`, tipo: "activo", naturaleza: "debito", nivel: 4 }).returning(); remember("cuentas_contables", account.id);
       for (const codigo of ["1105", "1110", "1305", "4135", "2408", "2410", "1435", "6135"]) await d.db.insert(d.cuentas_contables).values({ tenant_id: tenant[i], codigo, nombre: `PUC ${codigo}`, tipo: "activo", naturaleza: "debito", nivel: 4 });
-      const [entry] = await legacyFixtureDb().insert(d.asientos_contables).values(legacyEntries({ tenant_id: tenant[i], numero: "S4-BASE", fecha: "2026-11-26", descripcion: "Fixture", origen: "manual" })).returning(); remember("asientos_contables", entry.id);
-      const [inv] = await d.db.insert(d.facturas).values({ tenant_id: tenant[i], cliente_id: client[i], resolucion_id: resolution[i], bodega_id: warehouse[i], prefijo: "S4", consecutivo: 200, numero: `S4-${i}-BASE`, estado: "aceptada", fecha_emision: new Date(), subtotal: "100", iva_total: "0", total: "100", asiento_id: entry.id }).returning(); remember("facturas", inv.id);
+      const [entry] = await legacyFixtureDb().insert(d.asientos_contables).values(legacyEntries({ tenant_id: tenant[i], numero: "S4-BASE", fecha: referenceDate, descripcion: "Fixture", origen: "manual" })).returning(); remember("asientos_contables", entry.id);
+      const [inv] = await d.db.insert(d.facturas).values({ tenant_id: tenant[i], cliente_id: client[i], resolucion_id: resolution[i], bodega_id: warehouse[i], prefijo: "S4", consecutivo: 200, numero: `S4-${i}-BASE`, estado: "aceptada", fecha_emision: new Date(referenceDate+"T12:00:00Z"), subtotal: "100", iva_total: "0", total: "100", asiento_id: entry.id }).returning(); remember("facturas", inv.id);
       const [shift] = await d.db.insert(d.turnos_pos).values({ tenant_id: tenant[i], caja_id: cash[i], bodega_id: warehouse[i], usuario_id: user[i] }).returning(); remember("turnos_pos", shift.id);
       const [sale] = await d.db.insert(d.ventas_pos).values({ tenant_id: tenant[i], caja_id: cash[i], turno_id: shift.id, cliente_id: client[i], numero: "S4-BASE", consecutivo: 200, subtotal: "100", total: "100", asiento_id: entry.id }).returning(); remember("ventas_pos", sale.id);
       const [debt] = await d.db.insert(d.fiados).values({ tenant_id: tenant[i], caja_id: cash[i], cliente_id: client[i], nombre_cliente: "Fixture", monto_total: "100", asiento_id: entry.id }).returning(); remember("fiados", debt.id);
@@ -59,10 +61,10 @@ describe("SEC-004 tenant-owned relationships (PostgreSQL)", () => {
       const [period] = await d.db.insert(d.nominas_periodo).values({ tenant_id: tenant[i], ano: 2026, mes: 11, asiento_id: entry.id }).returning(); remember("nominas_periodo", period.id);
       const [detail] = await d.db.insert(d.nominas_detalle).values({ nomina_periodo_id: period.id, empleado_id: employee.id, salario_base: "1000" }).returning(); remember("nominas_detalle", detail.id);
       const [doc] = await d.db.insert(d.documentos_soporte_nomina).values({ tenant_id: tenant[i], nomina_detalle_id: detail.id }).returning(); remember("documentos_soporte_nomina", doc.id);
-      const [expense] = await d.db.insert(d.gastos).values({ tenant_id: tenant[i], proveedor_id: provider.id, categoria: "otros", descripcion: "Fixture", monto: "100", total: "100", fecha: "2026-11-26", centro_costo_id: center.id, asiento_id: entry.id }).returning(); remember("gastos", expense.id);
+      const [expense] = await d.db.insert(d.gastos).values({ tenant_id: tenant[i], proveedor_id: provider.id, categoria: "otros", descripcion: "Fixture", monto: "100", total: "100", fecha: referenceDate, centro_costo_id: center.id, asiento_id: entry.id }).returning(); remember("gastos", expense.id);
       const [movement] = await d.db.insert(d.movimientos_inventario).values({ tenant_id: tenant[i], bodega_id: warehouse[i], producto_id: product[i], tipo: "entrada", cantidad: "100" }).returning(); remember("movimientos_inventario", movement.id);
       for (const name of ["notas_credito", "notas_debito"] as const) {
-        const [note] = await d.db.insert(d[name]).values({ tenant_id: tenant[i], factura_id: inv.id, cliente_id: client[i], numero: "S4-BASE", consecutivo: 200, tipo: "ajuste", motivo: "Fixture", fecha_emision: new Date(), subtotal: "10", iva_total: "0", total: "10", asiento_id: entry.id }).returning(); remember(name, note.id);
+        const [note] = await d.db.insert(d[name]).values({ tenant_id: tenant[i], factura_id: inv.id, cliente_id: client[i], numero: "S4-BASE", consecutivo: 200, tipo: "ajuste", motivo: "Fixture", fecha_emision: new Date(referenceDate+"T12:00:00Z"), subtotal: "10", iva_total: "0", total: "10", asiento_id: entry.id }).returning(); remember(name, note.id);
       }
       const [line] = await legacyFixtureDb().insert(d.lineas_asiento).values({ asiento_id: entry.id, cuenta_id: account.id, debito: "0", credito: "0", centro_costo_id: center.id }).returning(); remember("lineas_asiento", line.id);
       const [invoiceItem] = await d.db.insert(d.items_factura).values({ factura_id: inv.id, producto_id: product[i], descripcion: "Fixture", cantidad: "1", precio_unitario: "100", subtotal: "100", iva_valor: "0", total: "100" }).returning(); remember("items_factura", invoiceItem.id);
@@ -202,7 +204,7 @@ describe("SEC-004 tenant-owned relationships (PostgreSQL)", () => {
     expect((await request("/api/contabilidad/plan-cuentas",{...account,padre_id:globalAccount})).status).toBe(201);
   });
   it("isolates sales reports", async () => {
-    const result = await request("/api/reportes/ventas-mes?anio=2026&mes=11");
+    const result = await request(`/api/reportes/ventas-mes?anio=${referenceDate.slice(0,4)}&mes=${Number(referenceDate.slice(5,7))}`);
     expect(result.status).toBe(200);
     expect(JSON.stringify(result.body)).toContain("Private client 0");
     expect(JSON.stringify(result.body)).not.toContain("Private client 1");

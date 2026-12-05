@@ -1,3 +1,4 @@
+import {blockedCron}from'../ops/jobs.js';
 import cron from "node-cron";
 import { db, plantillas_factura, tenants, plans } from "@workspace/db";
 import { eq, and, lte } from "drizzle-orm";
@@ -83,9 +84,4 @@ async function procesarPlantillasVencidas() {
 }
 
 // Se ejecuta todos los días a las 06:00 (hora del servidor)
-export function iniciarCronRecurrentes() {
-  cron.schedule("0 6 * * *", () => {
-    void procesarPlantillasVencidas();
-  });
-  console.log("[recurrentes] Cron job programado — 06:00 diario");
-}
+export function iniciarCronRecurrentes(){return blockedCron("legacy_recurrentes");}

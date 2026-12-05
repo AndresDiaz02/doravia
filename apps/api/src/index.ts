@@ -1,3 +1,8 @@
+import {requestContext,installConsolePrivacyGuard,logEvent,safeSentryEvent,safeSentryTransaction,errorCode}from'./ops/logging.js';
+import {healthRouter,observeHTTP,admission}from'./ops/http.js';
+import {gracefulShutdown}from'./ops/shutdown.js';
+import {stopOperationalCrons,closeJobCoordinator}from'./ops/jobs.js';
+import {closeDatabase}from'@workspace/db';
 import aiCoreRouter from './routes/ai-core.js';
 import {aiLegacyContext} from './services/ai/legacy.js';
 import fiscalRouter from './routes/fiscal.js';
@@ -11,6 +16,9 @@ if (process.env.SENTRY_DSN) {
     dsn: process.env.SENTRY_DSN,
     environment: process.env.DIAN_AMBIENTE === "1" ? "production" : "staging",
     tracesSampleRate: 0.1,
+    sendDefaultPii:false,
+    beforeSend:safeSentryEvent,
+    beforeSendTransaction:safeSentryTransaction,
   });
 }
 
@@ -89,31 +97,9 @@ const app = express();
 app.set("trust proxy", 1);
 const IS_PROD = process.env.NODE_ENV === "production";
 
-// Structured request logging (skip health checks)
-app.use((req, res, next) => {
-  if (req.path === "/health") return next();
-  const t0 = Date.now();
-  res.on("finish", () => {
-    const ms = Date.now() - t0;
-    const tenantId = (req as { tenantId?: string }).tenantId;
-    const line: Record<string, unknown> = {
-      ts: new Date().toISOString(),
-      method: req.method,
-      path: req.path,
-      status: res.statusCode,
-      ms,
-    };
-    if (tenantId) line.tenant = tenantId;
-    if (res.statusCode >= 500) {
-      console.error(JSON.stringify(line));
-    } else if (res.statusCode >= 400) {
-      console.warn(JSON.stringify(line));
-    } else {
-      console.log(JSON.stringify(line));
-    }
-  });
-  next();
-});
+installConsolePrivacyGuard();
+app.use(requestContext,observeHTTP,admission());
+app.use(healthRouter());
 
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS ?? "http://localhost:5173,http://localhost:5174")
   .split(",")
@@ -176,33 +162,6 @@ const founderRegistrationRateLimit = rateLimit({
 });
 
 // ── Sin auth ────────────────────────────────────────────────────────────────
-// Liveness: no consulta la base. Render la usa para saber si el proceso puede
-// atender tráfico sin confundir una latencia puntual de Neon con una API caída.
-app.get("/live", (_req, res) => {
-  res.json({ ok: true, uptime_s: Math.floor(process.uptime()) });
-});
-
-// Readiness/diagnóstico: confirma además que la base de datos responde. Útil
-// para monitores y soporte, pero no debe controlar los reinicios de Render.
-app.get("/health", async (_req, res) => {
-  const start = Date.now();
-  try {
-    await db.execute(sql`SELECT 1`);
-    res.json({
-      ok: true,
-      db: "connected",
-      db_ms: Date.now() - start,
-      dian: isDianEnProduccion() ? "produccion" : "stub",
-      uptime_s: Math.floor(process.uptime()),
-    });
-  } catch (e) {
-    res.status(503).json({
-      ok: false,
-      db: "error",
-      error: IS_PROD ? "Servicio temporalmente no disponible." : (e instanceof Error ? e.message : "DB unreachable"),
-    });
-  }
-});
 app.use("/api/auth/login", loginRateLimit);
 app.use("/api/auth/register", registerRateLimit);
 app.use("/api/auth/register-fundador", founderRegistrationRateLimit);
@@ -280,24 +239,17 @@ app.use((err: Error, _req: express.Request, res: express.Response, _next: expres
   if (err instanceof PlanFeatureError || err.name === "PlanFeatureError") {
     return res.status(403).json({ error: err.message, code: "PLAN_FEATURE_NOT_INCLUDED" });
   }
-  console.error("[API Error]", err);
+  logEvent("failure",{component:"api",code:errorCode(err)});
   res.status(500).json({ error: "Error interno del servidor." });
 });
 
-// Capturar promesas rechazadas no manejadas para evitar crash del proceso
-process.on("unhandledRejection", (reason) => {
-  console.error("[unhandledRejection]", reason);
-  if (process.env.SENTRY_DSN) Sentry.captureException(reason);
+const PORT=Number(process.env.PORT??3001);
+const server=app.listen(PORT,()=>{
+ logEvent('startup',{component:'api',outcome:'listening'});
+ iniciarCronRecurrentes();iniciarCronAlertasCobro();iniciarCronTrialExpiry();iniciarCronResetConsumoDian();iniciarCronNotificaciones();iniciarCronRenovacionNomina();iniciarCronBoldPayments();
 });
-
-const PORT = process.env.PORT ?? 3001;
-app.listen(PORT, () => {
-  console.log(`API Doravia corriendo en http://localhost:${PORT}`);
-  iniciarCronRecurrentes();
-  iniciarCronAlertasCobro();
-  iniciarCronTrialExpiry();
-  iniciarCronResetConsumoDian();
-  iniciarCronNotificaciones();
-  iniciarCronRenovacionNomina();
-  iniciarCronBoldPayments();
-});
+server.requestTimeout=30000;server.headersTimeout=15000;server.keepAliveTimeout=5000;server.setTimeout(30000);
+const shutdown=gracefulShutdown(server,{stop:()=>stopOperationalCrons(),close:async()=>{await closeJobCoordinator();await closeDatabase();},exit:code=>process.exit(code)});
+process.once('SIGTERM',()=>void shutdown());process.once('SIGINT',()=>void shutdown());
+process.on('unhandledRejection',reason=>{logEvent('failure',{component:'api',code:errorCode(reason)});void shutdown(1);});
+process.on('uncaughtException',error=>{logEvent('failure',{component:'api',code:errorCode(error)});void shutdown(1);});

@@ -68,6 +68,10 @@ jobs:
         with:
           ref: ${{ needs.verify-release.outputs.commit_sha }}
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
       - run: npx wrangler pages deploy apps/landing --project-name=doravia-landing
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

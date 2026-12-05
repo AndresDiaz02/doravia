@@ -1,3 +1,4 @@
+import {registerOperationalCron} from '../ops/jobs.js';
 import cron from "node-cron";
 import { db, tenants, pool_documentos_nomina_tenant, bold_payments, plans } from "@workspace/db";
 import { and, eq, lte, sql, asc } from "drizzle-orm";
@@ -26,4 +27,4 @@ export async function procesarRenovacionesNomina(now = new Date()): Promise<{
         });
     return { procesados: processed };
 }
-export function iniciarCronRenovacionNomina() { cron.schedule("0 5 * * *", () => { void procesarRenovacionesNomina().catch(() => console.error("[SUB001] Payroll allowance retained for review.")); }); }
+export function iniciarCronRenovacionNomina(){return registerOperationalCron("payroll","0 5 * * *",()=>procesarRenovacionesNomina());}

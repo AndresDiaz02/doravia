@@ -1,0 +1,3 @@
+import{statfsSync,realpathSync}from'node:fs';import{resolve,sep}from'node:path';
+export function storageCapacity(path:string,requiredBytes=64*1024*1024){if(!Number.isSafeInteger(requiredBytes)||requiredBytes<0)throw Error('INVALID_STORAGE_BUDGET');const s=statfsSync(path,{bigint:true}),available=s.bavail*s.bsize;return{ok:available>=BigInt(requiredBytes),available_bytes:available.toString(),required_bytes:String(requiredBytes)};}
+export function persistentEvidenceDirectory(path:string,root='/workspace'){const p=realpathSync(path),r=realpathSync(root);if(p!==r&&!p.startsWith(r+sep)||p.startsWith('/dev/shm/')||p.startsWith('/tmp/'))throw Error('PERSISTENT_EVIDENCE_REQUIRED');return resolve(p);}

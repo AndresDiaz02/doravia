@@ -1,3 +1,4 @@
+import {operationalMetrics}from'../ops/http.js';
 import {intelligenceMetrics} from './ai-intelligence.js';
 import {assistantMetrics} from '../services/ai/assistant.service.js';
 import {contributionScenario} from '../services/ai/economics.js';
@@ -24,6 +25,8 @@ import { eq, and, gte, lte, max, count, desc, sql, notInArray, inArray, isNull }
 import fundadorSalesRouter from "./fundador-sales.js";
 
 const router = Router();
+router.get('/operaciones',async(_q,res)=>{try{return res.header('Cache-Control','private, no-store').json(await operationalMetrics());}catch{return res.status(503).json({code:'OPERATIONAL_METRICS_UNAVAILABLE'});}});
+
 router.get('/ai/inteligencia-metricas',async(_q,s)=>{try{return s.json(await intelligenceMetrics());}catch{return s.status(409).json({error:'Métricas no disponibles'});}});
 router.get('/ai/asistente-metricas', async (_req,res)=>{try{return res.json(await assistantMetrics());}catch{return res.status(409).json({error:'Métricas no disponibles'});}});
 router.post('/ai/simular',(req,res)=>{try{return res.json(contributionScenario(req.body.revenue_net_minor,req.body.ai_minor,req.body.other_variable_minor));}catch{return res.status(422).json({code:'AI_ECONOMIC_INPUT_INVALID'});}});

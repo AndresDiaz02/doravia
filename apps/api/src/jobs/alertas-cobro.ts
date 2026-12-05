@@ -1,3 +1,4 @@
+import {blockedCron}from'../ops/jobs.js';
 import cron from "node-cron";
 import { db, facturas, clientes, tenants } from "@workspace/db";
 import { eq, and, isNull, lt, inArray } from "drizzle-orm";
@@ -75,9 +76,4 @@ async function procesarAlertasCobro() {
 }
 
 // Ejecuta lunes, miércoles y viernes a las 08:00
-export function iniciarCronAlertasCobro() {
-  cron.schedule("0 8 * * 1,3,5", () => {
-    void procesarAlertasCobro();
-  });
-  console.log("[alertas-cobro] Cron job programado — lunes, miércoles y viernes 08:00");
-}
+export function iniciarCronAlertasCobro(){return blockedCron("legacy_alertas-cobro");}

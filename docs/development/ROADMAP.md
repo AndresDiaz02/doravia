@@ -4,3 +4,11 @@ Objetivo de lanzamiento24 diciembre2026, condicionado a validaciones. Conservar 
 
 
 Restricciones permanentes: sin push, PR, merge hacia main, despliegue, producción, datos/credenciales reales, cobros, emisiones, contratos externos o IA facturable salvo autorización posterior explícita y específica. No alterar precios, contratos históricos, políticas contables, cierres o bloqueos FE002. Ningún simulador acredita cumplimiento legal/fiscal o calidad semántica real.
+
+
+## Actualización OPS001
+Implementados localmente health/readiness acotados, límites de pool/SQL/HTTP, cierre controlado, coordinación de cuatro crons idempotentes, lock de migraciones, agregados privados, logs seguros y ensayo cifrado de restauración151 tablas. Se restringen crons recurrentes/cobro directo/reset DIAN legado hasta contar con identidad/outbox/política de período; no reactivar por conveniencia. Ver runbook y matriz de riesgos OPS001. GO técnico local condicionado a revisión; NO-GO operacional/seguridad productiva/producción por verificación externa pendiente.
+
+QA001: escenarios de negocio/fallos y revisión especializada laboral, fiscal, financiera y privacidad; corregir warning vi.mock heredado sin perder pruebas. SCALE002: cardinalidad, pool13 conexiones potenciales/API + procesos auxiliares, contención/planes, p95/p99, timeouts y coordinación bajo carga; no atribuir capacidad a límites preventivos. OPS posterior/staging autorizado: IAM/TLS, credenciales, autoDeploy/dominos, host shutdown/restart, PITR y copias externas con custodia de claves, roles mínimos, adjuntos, SLO/RPO/RTO y costos reales. FE002 permanece exclusivamente pendiente del fundador.
+
+Bloqueos descubiertos OPS001: revisión de backfills repetidos de migrate.ts y copia fiscal plaintext heredada a campo encrypted antes de migración externa. No se cambian políticas/credenciales para dar un GO artificial. El monitor keep-awake conserva reintentos y ahora falla con exit1 al agotarlos.

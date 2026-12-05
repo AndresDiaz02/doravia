@@ -12,10 +12,9 @@ services:
     # recrear un servicio. Ejecutar además las migraciones idempotentes al
     # iniciar evita que la API quede atendiendo contra un schema atrasado.
     startCommand: pnpm db:migrate && pnpm --filter @workspace/api start
-    # Solo valida que el proceso de Node está vivo. La comprobación /health
-    # conserva el diagnóstico de Neon, pero no reinicia la API por una latencia
-    # puntual de la base de datos.
-    healthCheckPath: /live
+    # Readiness DB/schema acotada; /live continúa disponible sin consultar DB.
+    # Verificar política de reinicios y tolerancia a fallos de Neon antes de desplegar.
+    healthCheckPath: /ready
     envVars:
       # Configuracion publica/estable. Los secretos se cargan en el panel de Render.
       - key: NODE_ENV
@@ -23,6 +22,14 @@ services:
       - key: DIAN_PROVEEDOR
         value: plemsi
       - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_MIGRATION_URL
+        sync: false
+      - key: MIGRATION_CONNECTION_MODE
+        sync: false
+      - key: DATABASE_COORDINATION_URL
+        sync: false
+      - key: JOB_COORDINATION_CONNECTION_MODE
         sync: false
       - key: JWT_SECRET
         sync: false

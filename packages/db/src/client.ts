@@ -1,3 +1,4 @@
+import {connectionOptions} from './connection-options.js';
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "./schema/index.js";
@@ -26,12 +27,19 @@ if (!process.env.DATABASE_URL) {
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) throw new Error("DATABASE_URL no está definida");
 
-const queryClient = postgres(connectionString, {
-  max: 20,           // pool de hasta 20 conexiones simultáneas
-  idle_timeout: 30,  // libera conexiones inactivas después de 30s
-  connect_timeout: 10,
-  prepare: false,    // compatible con pools PgBouncer y Neon
-});
+try{const u=new URL(connectionString);if(!['postgres:','postgresql:'].includes(u.protocol)||!u.hostname)throw Error();}catch{throw Error('INVALID_DATABASE_CONFIGURATION');}
+
+export const queryClient = postgres(connectionString, connectionOptions());
+// Independent, coalesced readiness budget: never enqueue probes in a saturated business pool.
+const probeClient=postgres(connectionString,{max:1,prepare:false,connect_timeout:2,idle_timeout:10,connection:{application_name:'doravia-readiness',statement_timeout:2000,lock_timeout:500}});
+let probing:Promise<boolean>|null=null;
+export async function probeDatabase(timeoutMs=2500){
+ if(!probing){const query=probeClient`SELECT to_regclass('public.ops001_job_runs') IS NOT NULL AND to_regclass('public.fe001_documents') IS NOT NULL AND to_regclass('public.nom001_runs') IS NOT NULL AS ready`;
+ const work=Promise.resolve(query).then(r=>r[0]?.ready===true);probing=work;void work.finally(()=>{if(probing===work)probing=null;}).catch(()=>{});}
+ let timer:ReturnType<typeof setTimeout>|undefined;
+ try{return await Promise.race([probing,new Promise<boolean>((_,reject)=>{timer=setTimeout(()=>reject(Error('READINESS_TIMEOUT')),timeoutMs);})]);}finally{if(timer)clearTimeout(timer);}
+}
+export async function closeDatabase(timeout=5){await Promise.all([queryClient.end({timeout}),probeClient.end({timeout})]);}
 export const db = drizzle(queryClient, { schema });
 
 export type DB = typeof db;

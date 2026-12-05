@@ -1,3 +1,5 @@
+import {installConsolePrivacyGuard,logEvent}from'../ops/logging.js';
+installConsolePrivacyGuard();
 /** Bounded local simulator worker. No cron or productive provider is enabled here. */
 import { requireSyntheticAI } from '../services/ai/registry.js';
 requireSyntheticAI();
@@ -15,4 +17,5 @@ for (const o of rows) {
         reconciled++;
 }
 console.log(JSON.stringify({ simulated_only: true, processed, reconciled, batch_limit: 20 }));
-process.exit(0);
+await (await import('@workspace/db')).closeDatabase();
+logEvent('worker',{component:'ai',outcome:'batch_finished'});

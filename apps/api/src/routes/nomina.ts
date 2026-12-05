@@ -1,3 +1,7 @@
+import {payrollAccess,createPayrollPeriod} from '../services/payroll/service.js';
+import {validFinancialDate} from '../services/financial-reports.service.js';
+import payrollIntegrityRouter from './payroll-integrity.js';
+import {currentAccess} from '../services/session-access.service.js';
 import {legacyFiscalBoundary} from '../middleware/fiscal-runtime.js';
 import { Router } from "express";
 import {
@@ -13,6 +17,9 @@ import { generarPdfColillaConsolidada } from "../services/pdf.service.js";
 import { listarNumeracionesNomina, registrarNumeracionNomina } from "../services/plemsi.service.js";
 
 const router = Router();
+router.use(async(req,res,next)=>{try{const a=await currentAccess(req.userId,req.tenantId);if(a.role!=='admin'&&!(a.role==='contador'&&a.contable))return res.status(403).json({code:'PAYROLL_PERMISSION_REQUIRED',error:'La información salarial requiere autorización vigente.'});return next();}catch{return res.status(403).json({code:'PAYROLL_ACCESS_REVOKED'});}});
+router.use('/integridad',payrollIntegrityRouter);
+router.post(['/periodos/:id/calcular','/periodos/:id/aprobar'],legacyFiscalBoundary);
 router.post(['/periodos/:id/emitir','/alistamiento-plemsi/sincronizar-numeraciones'],legacyFiscalBoundary);
 
 // El modo de pruebas solo puede emitir contra la cuenta de pruebas configurada
@@ -223,7 +230,9 @@ router.post("/empleados", requireRole(["admin"]), async (req, res) => {
       if (!cc) return res.status(400).json({ error: "centro_costos_id no existe para este tenant." });
     }
 
-    const [nuevo] = await db
+    const nuevo=await db.transaction(async tx=>{
+      await payrollAccess(tx,req.tenantId,req.userId,true);
+    const [nuevo] = await tx
       .insert(empleados)
       .values({
         tenant_id: req.tenantId,
@@ -247,11 +256,14 @@ router.post("/empleados", requireRole(["admin"]), async (req, res) => {
       .returning(EMPLEADO_COLUMNAS_LISTADO);
 
     // Contrato inicial — el alta de un empleado siempre abre su primer contrato
-    await db.insert(contratos_empleado).values({
+    await tx.insert(contratos_empleado).values({
       empleado_id: nuevo.id,
       fecha_inicio: fecha_ingreso,
       tipo: tipo_contrato as (typeof TIPOS_CONTRATO)[number],
       salario: String(salario_base),
+    });
+
+      return nuevo;
     });
 
     res.status(201).json(nuevo);
@@ -325,15 +337,21 @@ router.patch("/empleados/:id/retirar", requireRole(["admin"]), async (req, res) 
       .where(and(eq(empleados.id, req.params.id), eq(empleados.tenant_id, req.tenantId))).limit(1);
     if (!row) return res.status(404).json({ error: "Empleado no encontrado." });
 
-    const [updated] = await db.update(empleados)
+    validFinancialDate(fecha_retiro);
+    const updated=await db.transaction(async tx=>{
+      await payrollAccess(tx,req.tenantId,req.userId,true);
+    const [updated] = await tx.update(empleados)
       .set({ estado: "retirado", fecha_retiro, updated_at: new Date() })
       .where(and(eq(empleados.id, req.params.id), eq(empleados.tenant_id, req.tenantId)))
       .returning(EMPLEADO_COLUMNAS_LISTADO);
 
     // Cierra el contrato vigente (fecha_fin null) a la fecha de retiro
-    await db.update(contratos_empleado)
+    await tx.update(contratos_empleado)
       .set({ fecha_fin: fecha_retiro })
       .where(and(eq(contratos_empleado.empleado_id, req.params.id), isNull(contratos_empleado.fecha_fin)));
+
+      return updated;
+    });
 
     res.json(updated);
   } catch (err) {
@@ -407,14 +425,20 @@ router.post("/empleados/:empleadoId/contratos", requireRole(["admin"]), async (r
       return res.status(400).json({ error: "salario debe ser un número mayor que cero." });
     }
 
+    validFinancialDate(fecha_inicio);
+    const nuevo=await db.transaction(async tx=>{
+      await payrollAccess(tx,req.tenantId,req.userId,true);
+      await tx.select().from(empleados).where(and(eq(empleados.id,req.params.empleadoId),eq(empleados.tenant_id,req.tenantId))).for('update');
+      const duplicate=await tx.select({id:contratos_empleado.id}).from(contratos_empleado).where(and(eq(contratos_empleado.empleado_id,req.params.empleadoId),gte(contratos_empleado.fecha_inicio,fecha_inicio)));
+      if(duplicate.length)throw Error('PAYROLL_CONTRACT_DATE_REVIEW_REQUIRED');
     // Cierra el contrato vigente el día anterior al nuevo inicio
     const diaAnterior = new Date(fecha_inicio + "T12:00:00");
     diaAnterior.setDate(diaAnterior.getDate() - 1);
-    await db.update(contratos_empleado)
+    await tx.update(contratos_empleado)
       .set({ fecha_fin: diaAnterior.toISOString().slice(0, 10) })
       .where(and(eq(contratos_empleado.empleado_id, req.params.empleadoId), isNull(contratos_empleado.fecha_fin)));
 
-    const [nuevo] = await db.insert(contratos_empleado).values({
+    const [nuevo] = await tx.insert(contratos_empleado).values({
       empleado_id: req.params.empleadoId,
       fecha_inicio,
       tipo: tipo as (typeof TIPOS_CONTRATO)[number],
@@ -423,9 +447,12 @@ router.post("/empleados/:empleadoId/contratos", requireRole(["admin"]), async (r
     }).returning();
 
     // El contrato nuevo pasa a ser la condición vigente del empleado
-    await db.update(empleados)
+    await tx.update(empleados)
       .set({ tipo_contrato: tipo as (typeof TIPOS_CONTRATO)[number], salario_base: String(salario), updated_at: new Date() })
       .where(and(eq(empleados.id, req.params.empleadoId), eq(empleados.tenant_id, req.tenantId)));
+
+      return nuevo;
+    });
 
     res.status(201).json(nuevo);
   } catch (err) {
@@ -499,38 +526,10 @@ router.get("/periodos/:id", async (req, res) => {
 });
 
 // POST /api/nomina/periodos — crea el período en borrador
-router.post("/periodos", requireRole(["admin"]), async (req, res) => {
-  try {
-    const { ano, mes, quincena } = req.body as { ano?: number; mes?: number; quincena?: number | null };
-    if (!ano || !mes) return res.status(400).json({ error: "Campos requeridos: ano, mes." });
-    if (mes < 1 || mes > 12) return res.status(400).json({ error: "mes debe estar entre 1 y 12." });
-    if (quincena != null && quincena !== 1 && quincena !== 2) {
-      return res.status(400).json({ error: "quincena debe ser 1, 2, o null (mensual)." });
-    }
-
-    const [existente] = await db.select({ id: nominas_periodo.id }).from(nominas_periodo).where(
-      and(
-        eq(nominas_periodo.tenant_id, req.tenantId),
-        eq(nominas_periodo.ano, ano),
-        eq(nominas_periodo.mes, mes),
-        quincena == null ? isNull(nominas_periodo.quincena) : eq(nominas_periodo.quincena, quincena),
-      ),
-    ).limit(1);
-    if (existente) return res.status(409).json({ error: "Ya existe un período de nómina para ese ciclo." });
-
-    const [nuevo] = await db.insert(nominas_periodo).values({
-      tenant_id: req.tenantId,
-      ano,
-      mes,
-      quincena: quincena ?? null,
-    }).returning();
-
-    res.status(201).json(nuevo);
-  } catch (err) {
-    console.error("Error en POST /nomina/periodos:", err);
-    res.status(500).json({ error: "Error interno del servidor." });
-  }
-});
+router.post("/periodos", requireRole(["admin"]), async(req,res)=>{try{
+ const {ano,mes,quincena}=req.body;if(quincena!=null)return res.status(409).json({code:'PAYROLL_FORTNIGHT_REVIEW_REQUIRED',error:'El ciclo quincenal requiere reglas revisadas. No se calculó salario completo dos veces.'});
+ const r=await createPayrollPeriod(req.tenantId,req.userId,{year:ano,month:mes},req.header('Idempotency-Key')!);const[p]=await db.select().from(nominas_periodo).where(and(eq(nominas_periodo.id,r.id),eq(nominas_periodo.tenant_id,req.tenantId)));return res.status(201).json(p);
+ }catch{return res.status(409).json({code:'PAYROLL_PERIOD_REVIEW_REQUIRED',error:'Revisa clave de intención, duplicados, permisos y fechas del período.'});}});
 
 function manejarErrorEstado(err: unknown, res: import("express").Response): boolean {
   if (err instanceof NominaEstadoError) {
@@ -610,6 +609,9 @@ router.get("/periodos/:id/pdf", async (req, res) => {
     const [periodo] = await db.select().from(nominas_periodo)
       .where(and(eq(nominas_periodo.id, req.params.id), eq(nominas_periodo.tenant_id, req.tenantId))).limit(1);
     if (!periodo) return res.status(404).json({ error: "Período no encontrado." });
+
+    const managed=await db.execute(sql`SELECT id FROM nom001_runs WHERE tenant_id=${req.tenantId}::uuid AND period_id=${periodo.id}::uuid LIMIT 1`);
+    if(managed.length)return res.status(409).json({code:'NOM001_SYNTHETIC_EXPORT_REVIEW_REQUIRED',error:'Esta liquidación es sintética. Utiliza los desprendibles JSON/CSV revisables; el PDF heredado no acredita pago ni aceptación DIAN.'});
 
     const detalles = await db.select().from(nominas_detalle).where(eq(nominas_detalle.nomina_periodo_id, periodo.id));
     if (detalles.length === 0) return res.status(400).json({ error: "El período no tiene nómina calculada." });

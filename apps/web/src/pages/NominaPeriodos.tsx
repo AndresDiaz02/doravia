@@ -1,3 +1,4 @@
+import {PayrollIntegrityPanel} from '../components/PayrollIntegrityPanel';
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Plus, Calendar } from "lucide-react";
@@ -46,6 +47,7 @@ export default function NominaPeriodos() {
     return (
       <div className="p-6 max-w-4xl mx-auto">
         <NominaBanner />
+      <PayrollIntegrityPanel />
         <Card>
           <CardContent className="py-16 flex flex-col items-center gap-3 text-center">
             <Calendar className="w-12 h-12 text-gray-300" />
@@ -59,6 +61,7 @@ export default function NominaPeriodos() {
   return (
     <div className="p-6 max-w-4xl mx-auto">
       <NominaBanner />
+      <PayrollIntegrityPanel />
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="flex items-center gap-1.5 text-2xl font-semibold text-gray-900">

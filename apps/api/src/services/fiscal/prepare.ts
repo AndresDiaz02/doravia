@@ -28,7 +28,7 @@ export async function prepareFiscalDocument(tenant: string, actor: string, input
     const requestHash = payloadHash(input);
     return db.transaction(async (tx) => {
         await requireFiscalMode(tx, tenant);
-        await requireFiscalActor(tx, tenant, actor);
+        await requireFiscalActor(tx, tenant, actor,input.kind);
         const entitlement = await fiscalEntitlement(tx, tenant, input.product);
         await tx.execute(sql `SELECT pg_advisory_xact_lock(hashtext(${'fe001:prepare:' + tenant + ':quota-and-numbering'}))`);
         const [old] = await tx.execute(sql `SELECT * FROM fe001_documents WHERE tenant_id=${tenant}::uuid AND (request_key=${key} OR (kind=${input.kind} AND business_type=${input.business_type} AND business_id=${input.business_id}::uuid)) FOR UPDATE`);
@@ -60,6 +60,7 @@ export async function prepareFiscalDocument(tenant: string, actor: string, input
         let policy = input.business_type === 'factura' ? (input.product === 'facturacion' ? 'nova_document' : 'erp_invoice') : input.business_type === 'venta_pos' ? 'pos_existing' : 'restricted';
         if (input.business_type === 'factura' && !['facturacion', 'erp'].includes(input.product))
             throw Error('POS_BUYER_INVOICE_POLICY_REQUIRED');
+        if(input.business_type==='nomina_detalle' && snapshot.integration==='NOM001_POSTED_SYNTHETIC')policy='nom001_existing';
         const physical = (snapshot.physical as {
             product_id: string;
             quantity: string;
@@ -160,7 +161,8 @@ async function fiscalSnapshot(tx: FinancialTx, tenant: string, i: PrepareFiscalI
         const [n] = await tx.execute(sql `SELECT d.*,p.tenant_id,p.ano,p.mes,p.estado period_state FROM nominas_detalle d JOIN nominas_periodo p ON p.id=d.nomina_periodo_id WHERE p.tenant_id=${tenant}::uuid AND d.id=${i.business_id}::uuid FOR SHARE`);
         if (!n || n.period_state !== 'aprobada')
             throw Error('PAYROLL_DOCUMENT_NOT_OWNED_OR_APPROVED');
-        return { ...n, date: new Date().toISOString().slice(0, 10), integration: 'NOM001_PENDING' };
+        const [run]=await tx.execute(sql`SELECT r.id,r.state,r.asiento_id FROM nom001_runs r JOIN nom001_calculations c ON c.run_id=r.id AND c.tenant_id=r.tenant_id WHERE r.tenant_id=${tenant}::uuid AND r.period_id=${String(n.nomina_periodo_id)}::uuid AND c.employee_id=${String(n.empleado_id)}::uuid AND r.state='posted' FOR SHARE OF r`);
+        return { ...n, date: new Date().toISOString().slice(0,10),integration:run?'NOM001_POSTED_SYNTHETIC':'NOM001_PENDING',run_id:run?.id,asiento_id:run?.asiento_id };
     }
     const [draft] = await tx.execute(sql `SELECT * FROM fe001_drafts WHERE tenant_id=${tenant}::uuid AND id=${i.business_id}::uuid AND kind=${i.kind}`);
     if (!draft)

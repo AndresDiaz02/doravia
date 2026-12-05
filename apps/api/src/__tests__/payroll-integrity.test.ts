@@ -1,0 +1,37 @@
+import {describe,it,expect} from 'vitest';
+import {calculatePayroll,weeklyHours,restPremium,nightStart,validatePolicy,money,type PayrollPolicy} from '../services/payroll/calculation.js';
+import {isFinancialMutation,prepareFinancialIntent} from '@workspace/shared';
+export const policy:PayrollPolicy={version:'synthetic-2026-v1',from:'2026-01-01',to:'2026-12-31',stage:'synthetic',sources:['https://normograma.sena.edu.co/compilacion/docs/ley_2466_2025.htm'],review:'SYNTHETIC fixture only, not labour approval',minimum_salary:'1000000',transport:'100000',transport_eligible:true,monthly_hours:'210',health_employer:'8.5',pension_employer:'12',arl:'0.522',sena:'2',icbf:'3',compensation:'4',retention:'0',provision_prima:'8.3333',provision_cesantias:'8.3333',provision_interest:'1',provision_vacations:'4.1667'};
+const input={salary:'2000000',from:'2026-11-01',to:'2026-11-30',days:30,policy,novelties:[],contract_type:'indefinido'};
+describe('NOM001 exact synthetic arithmetic and policy boundaries',()=>{
+ it('literal independent salary expectation:2000000-80000-80000+100000',()=>{const r=calculatePayroll(input);expect(r.net).toBe('1940000.00');expect(r.health).toBe('80000.00');expect(r.pension).toBe('80000.00');expect(r.simulated).toBe(true);expect(r.execution_enabled).toBe(false);});
+ it('commission cents do not disappear in binary floating-point',()=>{const r=calculatePayroll({...input,novelties:[{id:'c',kind:'commission',date:'2026-11-10',amount:'0.30',reference:'synthetic-c'}]});expect(r.earnings).toBe('2000000.30');expect(r.net).toBe('1940000.28');});
+ it('classified overtime uses reviewed divisor and decimal rational arithmetic',()=>{const r=calculatePayroll({...input,novelties:[{id:'h',kind:'extra_day',date:'2026-11-10',hours:'1',reference:'synthetic-hour'}]});expect(r.lines[1].amount).toBe('11904.76');expect(r.net).toBe('1950952.38');});
+ it('deduction cannot be mistaken for earnings',()=>{const r=calculatePayroll({...input,novelties:[{id:'d',kind:'authorized_deduction',date:'2026-11-10',amount:'100',reference:'authorization'}]});expect(r.net).toBe('1939900.00');expect(r.earnings).toBe('2000000.00');});
+ it('retention is explicitly supplied rather than inferred zero',()=>{expect(calculatePayroll({...input,policy:{...policy,retention:'1000'}}).net).toBe('1939000.00');expect(()=>calculatePayroll({...input,policy:{...policy,retention:undefined} as any})).toThrow();});
+ it('transport exclusion is explicit, not based on salary alone',()=>{expect(calculatePayroll({...input,policy:{...policy,transport_eligible:false}}).net).toBe('1840000.00');});
+ it.each([['2026-07-14',44],['2026-07-15',42],['2025-07-14',46],['2025-07-15',44],['2024-07-15',46],['2023-07-15',47],['2023-07-14',48]])('weekly effective boundary %s', (date,h)=>expect(weeklyHours(String(date))).toBe(h));
+ it.each([['2025-06-30','75'],['2025-07-01','80'],['2026-06-30','80'],['2026-07-01','90'],['2027-07-01','100']])('rest premium boundary %s',(d,p)=>expect(restPremium(d)).toBe(p));
+ it.each([['2025-12-24',21],['2025-12-25',19]])('night definition boundary %s',(d,h)=>expect(nightStart(String(d))).toBe(h));
+ it('does not hide a period spanning legal weekly-hours change',()=>expect(()=>calculatePayroll({...input,from:'2026-07-01',to:'2026-07-31'})).toThrow('SPLIT'));
+ it.each(['incapacity','paid_leave','unpaid_leave','vacation','termination'])('unsupported %s blocks rather than omits',kind=>expect(()=>calculatePayroll({...input,novelties:[{id:'n',kind,date:'2026-11-10',amount:'1',reference:'review-needed'}]})).toThrow('SPECIAL_NOVELTY'));
+ it.each(['prestacion_servicios','aprendiz','publico'])('special contract %s blocked',contract_type=>expect(()=>calculatePayroll({...input,contract_type})).toThrow('SPECIAL_REGIME'));
+ it.each(['integral','high_risk'])('special employee %s blocked',k=>expect(()=>calculatePayroll({...input,[k]:true})).toThrow('SPECIAL_REGIME'));
+ it.each(['-1','NaN','1e6','0.001','Infinity',1,null,undefined])('rejects non exact amount %s',v=>expect(()=>money(v)).toThrow());
+ it.each([0,31,1.5])('invalid paid days %s',days=>expect(()=>calculatePayroll({...input,days})).toThrow('DAYS'));
+ it('requires minimum salary and solidarity review',()=>{expect(()=>calculatePayroll({...input,salary:'999999'})).toThrow('REVIEW');expect(()=>calculatePayroll({...input,salary:'4000000'})).toThrow('REVIEW');});
+ it('duplicate novelty references cannot produce duplicate salary effects',()=>{const n={id:'1',kind:'commission',date:'2026-11-10',amount:'1',reference:'same'};expect(()=>calculatePayroll({...input,novelties:[n,{...n,id:'2'}]})).toThrow('DUPLICATE');});
+ it('novelty outside period is rejected',()=>expect(()=>calculatePayroll({...input,novelties:[{id:'x',kind:'commission',date:'2026-10-31',amount:'1',reference:'x'}]})).toThrow());
+ it('negative net is rejected',()=>expect(()=>calculatePayroll({...input,novelties:[{id:'x',kind:'authorized_deduction',date:'2026-11-10',amount:'3000000',reference:'x'}]})).toThrow('NEGATIVE_NET'));
+ it('cannot activate real payroll by changing policy stage',()=>expect(()=>validatePolicy({...policy,stage:'approved'} as any)).toThrow('POLICY'));
+ it('unknown monthly hours cannot be zero or omitted',()=>expect(()=>validatePolicy({...policy,monthly_hours:'0'})).toThrow('DIVISOR'));
+ it('sources and review cannot be absent or arbitrary domains',()=>{expect(()=>validatePolicy({...policy,sources:['https://example.com/rates']})).toThrow();expect(()=>validatePolicy({...policy,review:''})).toThrow();});
+ it('unapproved rate cannot be more than100%',()=>expect(()=>validatePolicy({...policy,arl:'101'})).toThrow());
+ it('policy must cover whole period',()=>expect(()=>calculatePayroll({...input,policy:{...policy,to:'2026-11-15'}})).toThrow('PERIOD'));
+ it('amount and hours cannot coexist on monetary novelty',()=>expect(()=>calculatePayroll({...input,novelties:[{id:'1',kind:'commission',date:'2026-11-10',amount:'1',hours:'1',reference:'x'}]})).toThrow('AMBIGUOUS'));
+ it('payroll uses existing stable financial-intent protocol',()=>expect(isFinancialMutation('/api/nomina/integridad/periodos/id/calcular','POST')).toBe(true));
+ it('intent metadata never stores salary payloads and same-content retry uses same key',async()=>{const m=new Map<string,string>(),storage={getItem:(k:string)=>m.get(k)??null,setItem:(k:string,v:string)=>{m.set(k,v);},removeItem:(k:string)=>{m.delete(k);}};const path='/api/nomina/integridad/politicas';const a=await prepareFinancialIntent(storage,'synthetic-user:tenant','POST',path,JSON.stringify({salary:'SECRET-SALARY'}));const b=await prepareFinancialIntent(storage,'synthetic-user:tenant','POST',path,JSON.stringify({salary:'SECRET-SALARY'}));expect(a!.headers['Idempotency-Key']).toBe(b!.headers['Idempotency-Key']);expect(JSON.stringify([...m.values()])).not.toContain('SECRET-SALARY');await expect(prepareFinancialIntent(storage,'synthetic-user:tenant','POST',path,JSON.stringify({salary:'DIFFERENT'}))).rejects.toThrow();});
+ it('ordinary overtime over2h in one day is restricted',()=>expect(()=>calculatePayroll({...input,novelties:[{id:'e1',kind:'extra_day',date:'2026-11-10',hours:'2',reference:'one'},{id:'e2',kind:'extra_night',date:'2026-11-10',hours:'1',reference:'two'}]})).toThrow('OVERTIME_LIMIT'));
+ it('ordinary overtime over12h in one week is restricted',()=>expect(()=>calculatePayroll({...input,novelties:Array.from({length:7},(_,i)=>({id:'w'+i,kind:'extra_day',date:'2026-11-'+String(9+i).padStart(2,'0'),hours:'2',reference:'w'+i}))})).toThrow('OVERTIME_LIMIT'));
+
+});

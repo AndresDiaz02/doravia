@@ -43,6 +43,7 @@ export async function requestFiscalRecovery(tenant: string, id: string, actor: s
         if (!row)
             throw Error('FISCAL_DOCUMENT_NOT_OWNED');
         const d = row as unknown as FiscalDocument;
+        await requireFiscalActor(tx,tenant,actor,d.kind);
         if (['completed', 'rejected', 'cancelled_before_send'].includes(d.state))
             return publicFiscalDocument(d);
         const active = await tx.execute(sql `SELECT id FROM fe001_jobs WHERE tenant_id=${tenant}::uuid AND document_id=${id}::uuid AND state='leased' AND lease_until>clock_timestamp() FOR UPDATE`);
@@ -80,6 +81,7 @@ export async function cancelBeforeFiscalSend(tenant: string, id: string, actor: 
         if (!row)
             throw Error('FISCAL_DOCUMENT_NOT_OWNED');
         const d = row as unknown as FiscalDocument;
+        await requireFiscalActor(tx,tenant,actor,d.kind);
         if (d.state === 'cancelled_before_send')
             return publicFiscalDocument(d);
         const jobs = await tx.execute(sql `SELECT * FROM fe001_jobs WHERE tenant_id=${tenant}::uuid AND document_id=${id}::uuid FOR UPDATE`);

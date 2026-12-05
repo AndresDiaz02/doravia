@@ -92,6 +92,7 @@ export async function calcularPeriodo(
   periodoId: string,
   ajustes: Record<string, AjusteEmpleado> = {},
 ): Promise<{ periodo: NominaPeriodo; detalles: NominaDetalle[] }> {
+  if(!await allowLegacyFiscalFixture(tenantId))throw new NominaEstadoError("ESTADO_INVALIDO","NOM001_REVIEW_REQUIRED: utiliza liquidaciones versionadas y revisadas.");
   const periodo = await getPeriodoTenant(tenantId, periodoId);
   if (periodo.estado !== "borrador" && periodo.estado !== "calculada") {
     throw new NominaEstadoError("ESTADO_INVALIDO", `No se puede calcular un período en estado "${periodo.estado}".`);
@@ -188,6 +189,7 @@ export async function calcularPeriodo(
 
 /** Aprueba un período ya calculado — solo cambia estado, no recalcula. */
 export async function aprobarPeriodo(tenantId: string, periodoId: string): Promise<NominaPeriodo> {
+  if(!await allowLegacyFiscalFixture(tenantId))throw new NominaEstadoError("ESTADO_INVALIDO","NOM001_REVIEW_REQUIRED: utiliza liquidaciones versionadas y revisadas.");
   const periodo = await getPeriodoTenant(tenantId, periodoId);
   if (periodo.estado !== "calculada") {
     throw new NominaEstadoError("ESTADO_INVALIDO", `Solo se puede aprobar un período en estado "calculada" (actual: "${periodo.estado}").`);
@@ -326,6 +328,7 @@ export async function emitirPeriodo(
   tenantId: string,
   periodoId: string,
 ): Promise<{ periodo: NominaPeriodo; advertencias: string[] }> {
+  if(!await allowLegacyFiscalFixture(tenantId))throw new NominaEstadoError("ESTADO_INVALIDO","NOM001_REVIEW_REQUIRED: utiliza liquidaciones versionadas y revisadas.");
   const periodo = await getPeriodoTenant(tenantId, periodoId);
   if (periodo.estado !== "aprobada") {
     throw new NominaEstadoError("ESTADO_INVALIDO", `Solo se puede emitir un período en estado "aprobada" (actual: "${periodo.estado}").`);

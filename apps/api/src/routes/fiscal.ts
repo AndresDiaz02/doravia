@@ -1,3 +1,4 @@
+import {payrollAccess} from '../services/payroll/service.js';
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { db } from '@workspace/db';
 import { sql } from 'drizzle-orm';
@@ -20,6 +21,8 @@ function writer(req: Request, res: Response, next: NextFunction) {
 }
 function error(res: Response) { return res.status(409).json({ error: 'La operación fiscal requiere revisión de configuración, permisos, cupos o política. No se confirmó otra emisión.', code: 'FISCAL_ACTION_REVIEW_REQUIRED' }); }
 router.use(reader);
+router.use('/documentos/:id',async(req,res,next)=>{if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(req.params.id)))return next();try{const [d]=await db.execute(sql`SELECT kind FROM fe001_documents WHERE tenant_id=${req.tenantId}::uuid AND id=${req.params.id}::uuid`);if(['nomina_electronica','ajuste_nomina'].includes(String(d?.kind)))await db.transaction(tx=>payrollAccess(tx,req.tenantId,req.userId));return next();}catch{return res.status(403).json({code:'PAYROLL_FISCAL_PERMISSION_REQUIRED'});}});
+
 // New fiscal mutations never inherit legacy clients' missing-key exception.
 router.use((req, res, next) => {
     const key = req.header('Idempotency-Key');
@@ -39,7 +42,7 @@ router.get('/configuracion', async (req, res, next) => {
 });
 router.get('/documentos', async (req, res, next) => {
     try {
-        return res.json({ data: await listFiscalDocuments(req.tenantId, Number(req.query.limit ?? 50)) });
+        return res.json({ data: (await listFiscalDocuments(req.tenantId, Number(req.query.limit ?? 50))).filter(d=>!['nomina_electronica','ajuste_nomina'].includes(String(d.kind))) });
     }
     catch (e) {
         next(e);

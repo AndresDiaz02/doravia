@@ -4,10 +4,11 @@ import type { FinancialTx } from '../financial-operation.service.js';
 import { lockedAccess } from '../session-access.service.js';
 import { resolveEntitlements, type Product } from '../subscription-lifecycle.service.js';
 import { usableSubscription } from '../../lib/subscription-policy.js';
-export async function requireFiscalActor(tx: FinancialTx, tenant: string, actor: string) {
+export async function requireFiscalActor(tx: FinancialTx, tenant: string, actor: string, kind?: string) {
     const a = await lockedAccess(actor, tenant, tx);
     if (!(['admin', 'vendedor'].includes(a.role) || (a.role === 'contador' && a.dian && a.contable)))
         throw Error('FISCAL_PERMISSION_REQUIRED');
+    if(['nomina_electronica','ajuste_nomina'].includes(kind??'') && a.role!=='admin' && !(a.role==='contador'&&a.contable&&a.dian))throw Error('PAYROLL_FISCAL_PERMISSION_REQUIRED');
     return a;
 }
 export async function fiscalEntitlement(tx: FinancialTx, tenant: string, product: Product) {

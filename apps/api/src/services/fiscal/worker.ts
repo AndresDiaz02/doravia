@@ -175,7 +175,7 @@ export async function processFiscalClaim(c: FiscalClaim, options: FiscalWorkerOp
                     await finishJob(tx, c);
                     return null;
                 }
-                await requireFiscalActor(tx, doc.tenant_id, doc.actor_id);
+                await requireFiscalActor(tx, doc.tenant_id, doc.actor_id,doc.kind);
                 await fiscalEntitlement(tx, doc.tenant_id, doc.product as Product);
                 const provider = providerOf(doc);
                 if (!provider.capabilities.send || !provider.capabilities.verifiedContract || provider.simulated !== doc.simulated || provider.name !== doc.provider)

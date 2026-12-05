@@ -1,0 +1,6 @@
+# Roadmap técnico vigente
+
+Objetivo de lanzamiento24 diciembre2026, condicionado a validaciones. Conservar INT001, SEC003/004/005, PAY002, SUB001, COM002, FIN001/002, FE001 y AI001/002/003. NOM001 prepara cálculos deterministas revisables, trazabilidad y fiscalización simulada; no constituye aprobación laboral, PILA o comercial. FE002 permanece pendiente de investigación/selección por fundador; no ejecutar. OPS001 debe validar persistencia, backups, secretos, recuperación, workers y despliegues. QA001 debe validar escenarios legales/contables con especialistas y datos sintéticos de referencia, privacidad salarial, accesibilidad y regresiones. SCALE002 debe probar cardinalidad, pool, carga y concurrencia, sin promesas basadas en mediciones locales. Pendientes: costo/aperturas, cierre anual, clasificación contable, AP/caja completa, modelos reales/tarifas/privacidad; no eliminar bloqueos por pasar tests. Portal contadores/referidos, app móvil y CRM avanzado aplazados.
+
+
+Restricciones permanentes: sin push, PR, merge hacia main, despliegue, producción, datos/credenciales reales, cobros, emisiones, contratos externos o IA facturable salvo autorización posterior explícita y específica. No alterar precios, contratos históricos, políticas contables, cierres o bloqueos FE002. Ningún simulador acredita cumplimiento legal/fiscal o calidad semántica real.

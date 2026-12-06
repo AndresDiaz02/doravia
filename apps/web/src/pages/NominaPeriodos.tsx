@@ -66,7 +66,7 @@ export default function NominaPeriodos() {
         <div>
           <h1 className="flex items-center gap-1.5 text-2xl font-semibold text-gray-900">
             Períodos de nómina
-            <HelpTooltip text="Cada período pasa por 4 estados: Borrador → Calculada → Aprobada → Emitida. Solo se puede emitir si hay documentos suficientes en tu pool de nómina." side="right" />
+            <HelpTooltip text="Flujo candidato: borrador → cálculo → revisión → aprobación → contabilización y preparación fiscal simuladas. La emisión real permanece bloqueada y requiere validación del proveedor y políticas." side="right" />
           </h1>
           <p className="text-sm text-gray-500 mt-1">Ciclos de nómina mensuales o quincenales</p>
         </div>

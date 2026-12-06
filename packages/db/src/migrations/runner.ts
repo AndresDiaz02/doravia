@@ -1,4 +1,7 @@
 import{additionalSchemaMigrations}from'./performance.js';
+import{payrollSchemaMigrations}from'./payroll.js';
+import{payrollPaymentMigrations}from'./payroll-payment.js';
+const schemaMigrations=[...additionalSchemaMigrations,...payrollSchemaMigrations,...payrollPaymentMigrations];
 import type{Sql}from'postgres';import{readFileSync}from'node:fs';
 import{BASE_SHA,BOOTSTRAP_ID,bootstrapChecksum,bootstrap}from'./bootstrap.js';import{hasPublicData,schemaEvidence,sha256}from'./schema-evidence.js';import{installRegistry,applyVersioned,appliedEntry}from'./registry.js';import{assertSchema}from'./drift.js';
 const deferred=JSON.parse(readFileSync(new URL('./deferred-transformations.json',import.meta.url),'utf8')) as {id:string;checksum:string}[];
@@ -8,9 +11,9 @@ async function deferredRecords(db:Sql){for(const d of deferred)await db`INSERT I
 /** Verify the latest registered schema, then append new immutable versions. Never alter baseline definitions. */
 async function advanceSchema(db:Sql,result:Record<string,unknown>){
  const base=await appliedEntry(db,{id:BOOTSTRAP_ID,checksum:bootstrapChecksum()});if(!base?.schema_digest)throw Error('MIGRATION_BASELINE_REVIEW_REQUIRED');let expected=base.schema_digest;
- for(const m of additionalSchemaMigrations){const row=await appliedEntry(db,m);if(row){if(!row.schema_digest)throw Error('SCHEMA_DRIFT_REVIEW_REQUIRED');expected=row.schema_digest;}}
+ for(const m of schemaMigrations){const row=await appliedEntry(db,m);if(row){if(!row.schema_digest)throw Error('SCHEMA_DRIFT_REVIEW_REQUIRED');expected=row.schema_digest;}}
  await assertSchema(db);if((await schemaEvidence(db)).digest!==expected)throw Error('SCHEMA_DRIFT_REVIEW_REQUIRED');let applied=0;
- for(const m of additionalSchemaMigrations)if(await applyVersioned(db,m)==='applied')applied++;
+ for(const m of schemaMigrations)if(await applyVersioned(db,m)==='applied')applied++;
  return {...result,schema_migrations_applied:applied};
 }
 /** Session advisory lock must cover this whole call, including adoption and drift checks. */

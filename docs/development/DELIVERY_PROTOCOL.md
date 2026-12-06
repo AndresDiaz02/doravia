@@ -16,3 +16,6 @@ Verificar15 bundles históricos contra DELIVERY, fuentes de pruebas y contratos 
 Recuperación OPS0026 diciembre2026: verificar evidencia persistente antes de repetir validaciones. /dev/shm puede perder runtime/PG/dependencias sin perder fuentes o logs. Si las suites ya completaron y sus resultados completos se preservan, documentar sus fechas reales; no presentar la inspección posterior como una nueva ejecución. No recrear ni sobrescribir implementación para rehacer un paquete.
 
 SCALE002: entregar resultados parciales/fallidos junto a mediciones válidas, declarar escenarios no ejecutados y VU limitados. Conservar datos originales y hashes de bundles; tmpfs solo para datos sintéticos/dependencias reproducibles. No extrapolar capacidad o costos de producción desde carga local.
+
+## NOM002
+Conservar17 bundles previos, fuentes y evidencias; nuevo bundle y ZIP con hash externo. Separar GO técnico, laboral, contable, fiscal, seguridad, comercial y producción. Registrar agotamiento de disco por reinstalación involuntaria en clon y recuperación congelada; eliminar solo caché parcial reproducible, nunca originales históricos. El ZIP COM002 original sigue sin declararse recuperado. La matriz normativa debe identificar vigencias pendientes/compilaciones y no acreditar aprobación especializada.

@@ -27,24 +27,6 @@ router.post(['/periodos/:id/emitir','/alistamiento-plemsi/sincronizar-numeracion
 // por empresa. Producción es una decisión separada de infraestructura.
 const nominaModo = () => (process.env.NOMINA_MODO ?? "pruebas").trim().toLowerCase();
 
-async function limiteEmpleadosNomina(tenantId: string) {
-  const [subscription] = await db.select({ max_empleados: plans.max_empleados, addons: tenants.addons })
-    .from(product_subscriptions)
-    .innerJoin(plans, eq(product_subscriptions.plan_id, plans.id))
-    .innerJoin(tenants, eq(product_subscriptions.tenant_id, tenants.id))
-    .where(and(
-      eq(product_subscriptions.tenant_id, tenantId),
-      eq(product_subscriptions.product, "nomina"),
-      eq(product_subscriptions.status, "active"),
-      gte(product_subscriptions.ends_at, new Date()),
-    ))
-    .limit(1);
-  if (!subscription?.max_empleados) return null;
-  const addons = (subscription.addons ?? {}) as Record<string, unknown>;
-  const adicionales = Math.max(0, Math.floor(Number(addons.nomina_empleados_adicionales ?? 0)));
-  return subscription.max_empleados + adicionales;
-}
-
 // Columnas seguras para listados (nunca datos_bancarios_encrypted)
 const EMPLEADO_COLUMNAS_LISTADO = {
   id: empleados.id,
@@ -216,14 +198,6 @@ router.post("/empleados", requireRole(["admin"]), async (req, res) => {
       return res.status(400).json({ error: "salario_base debe ser un número mayor que cero." });
     }
 
-    const limite = await limiteEmpleadosNomina(req.tenantId);
-    if (limite !== null) {
-      const [actuales] = await db.select({ total: sql<number>`count(*)::int` }).from(empleados)
-        .where(and(eq(empleados.tenant_id, req.tenantId), eq(empleados.estado, "activo")));
-      if ((actuales?.total ?? 0) >= limite) {
-        return res.status(403).json({ error: `Tu plan de Nómina admite hasta ${limite} empleados activos. Mejora tu plan para agregar otro empleado.` });
-      }
-    }
 
     if (centro_costos_id) {
       const [cc] = await db.select({ id: centros_costos.id }).from(centros_costos)
@@ -232,7 +206,14 @@ router.post("/empleados", requireRole(["admin"]), async (req, res) => {
     }
 
     const nuevo=await db.transaction(async tx=>{
-      await payrollAccess(tx,req.tenantId,req.userId,true);
+      const access=await payrollAccess(tx,req.tenantId,req.userId,true);
+      // The tenant payroll lock covers both availability and insertion. Reuse tx; never acquire a second pool connection here.
+      const[company]=await tx.select({addons:tenants.addons}).from(tenants).where(eq(tenants.id,req.tenantId));
+      const legacyExtra=Number((company?.addons as Record<string,unknown>|undefined)?.nomina_empleados_adicionales??0);
+      if(!Number.isFinite(legacyExtra)||legacyExtra<0)throw Error('NOM002_EMPLOYEE_LIMIT_CONFIG_REQUIRED');
+      const maximum=access.e.plan.max_empleados;
+      if(maximum!==null&&maximum!==undefined){const[current]=await tx.select({total:sql<number>`count(*)::int`}).from(empleados).where(and(eq(empleados.tenant_id,req.tenantId),eq(empleados.estado,'activo')));if(Number(current.total)>=maximum+Math.floor(legacyExtra))throw Error('NOM002_EMPLOYEE_LIMIT');}
+
     const [nuevo] = await tx
       .insert(empleados)
       .values({
@@ -269,6 +250,7 @@ router.post("/empleados", requireRole(["admin"]), async (req, res) => {
 
     res.status(201).json(nuevo);
   } catch (err: any) {
+    if(err?.message==='NOM002_EMPLOYEE_LIMIT')return res.status(403).json({code:'NOM002_EMPLOYEE_LIMIT',error:'Se alcanzó el límite vigente de empleados activos.'});
     if (err?.code === "23505") {
       return res.status(409).json({ error: "Ya existe un empleado con esa cédula en esta empresa." });
     }

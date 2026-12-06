@@ -1,0 +1,8 @@
+import subprocess,pathlib,json,hashlib
+root=pathlib.Path(__file__).resolve().parents[2];out=pathlib.Path('/workspace/nom-002-evidence');base='2b2843ff1a9d9d3714e070e1df40c6f2bd75b81e';paths=subprocess.check_output(['git','ls-tree','-r','--name-only',base],cwd=root,text=True).splitlines();tests=[p for p in paths if(p.startswith('apps/api/src/__tests__/')and p.endswith('.test.ts'))or(p.startswith('scripts/')and p.endswith('.test.mjs'))];rows=[]
+for p in tests:
+ b=subprocess.check_output(['git','show',base+':'+p],cwd=root);a=(root/p).read_bytes();rows.append({'path':p,'sha256':hashlib.sha256(a).hexdigest(),'unchanged':a==b})
+prior=json.loads((out/'prior-bundles.json').read_text())
+for b in prior:b['verified_final']=hashlib.sha256(pathlib.Path(b['path']).read_bytes()).hexdigest()==b['sha256']
+protected=[p for p in paths if p=='pnpm-lock.yaml' or p.startswith('packages/db/src/migrations/')and p.split('/')[-1]not in['runner.ts'] or p.startswith('packages/shared/src/commercial') or p.startswith('packages/db/src/seed/')]
+proof={p:subprocess.check_output(['git','show',base+':'+p],cwd=root)==(root/p).read_bytes()for p in protected};assert all(r['unchanged']for r in rows)and len(prior)==17 and all(b['verified_final']for b in prior)and all(proof.values());result={'base':base,'inherited_test_sources':rows,'inherited_source_count':len(rows),'all_inherited_sources_unchanged':True,'prior_bundles':prior,'prior_bundle_count':17,'protected_frozen_sources':proof,'main':subprocess.check_output(['git','rev-parse','main'],cwd=root,text=True).strip()};(out/'preservation-final.json').write_text(json.dumps(result,indent=2));print(len(rows),'inherited test source files and17 bundles intact')

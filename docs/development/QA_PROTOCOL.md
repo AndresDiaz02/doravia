@@ -19,3 +19,6 @@ Distinguir suites API de contratos Node. Base OPS001:803 unitarias+669PG+5backup
 
 ## SCALE002
 Las pruebas de carga deben registrar cardinalidad y densidad, roles, usuarios únicos, empresas activas, VU objetivo/ejecutados, mix, think time, percentiles y errores. Diferenciar respuesta HTTP de integridad financiera y saturación de limitadores. No ejecutar suites/builds/generadores simultáneamente con mediciones. Conservar errores del generador y repeticiones; una mejora SQL no implica capacidad productiva. Usar bases exclusivas, límites de disco/memoria y proveedores simulados.
+
+## NOM002
+Comparar bases históricas completas antes/después y tras restauración; declarar tablas pobladas frente a vacías. Preservar fixtures NOM001 y todas las fuentes heredadas. Ensayar cupos, pagos concurrentes, rollback, período cerrado, referencias y privacidad. Medir3/10/25/50/100 empleados con BD exclusiva, sin suites/builds simultáneos; tres repeticiones no son SLA ni capacidad productiva. Navegador real con API loopback, pool sintético válido y red externa bloqueada; no retirar middleware ante403 del fixture. Conservar errores de almacenamiento y selectores.

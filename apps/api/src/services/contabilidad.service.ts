@@ -189,8 +189,10 @@ export async function crearAsientoManual(
   const totalCredito = lineas.reduce((total, l) => total + l.credito, 0);
   if (lineas.reduce((s,l)=>s+cents(l.debito)-cents(l.credito),0n)!==0n) throw new Error("El total débito debe ser igual al total crédito.");
 
-  await verificarPeriodoCerrado(tenantId, fecha);
-  const cuentas = await db.select().from(cuentas_contables).where(and(
+  // Reuse the caller transaction: duplicate intents can occupy the entire pool.
+  // A second connection here would starve the lock owner and cause lock timeouts.
+  await verificarPeriodoCerrado(tenantId, fecha, executor ?? db);
+  const cuentas = await (executor ?? db).select().from(cuentas_contables).where(and(
     inArray(cuentas_contables.id, lineas.map((l) => l.cuenta_id)),
     eq(cuentas_contables.activo, true),
     or(eq(cuentas_contables.tenant_id, tenantId), isNull(cuentas_contables.tenant_id)),

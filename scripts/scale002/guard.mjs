@@ -1,0 +1,8 @@
+import fs from'node:fs';
+export function localDatabase(raw){let u;try{u=new URL(raw);}catch{throw Error('SYNTHETIC_DATABASE_REQUIRED');}if(!['postgres:','postgresql:'].includes(u.protocol)||!['127.0.0.1','[::1]'].includes(u.hostname)||!/^\/doravia_test_scale002_[a-z0-9_]+$/.test(u.pathname)||u.search)throw Error('SYNTHETIC_DATABASE_REQUIRED');return u;}
+export function storageBudget(path,needed=64*1024*1024){if(!Number.isSafeInteger(needed)||needed<0)throw Error('INVALID_STORAGE_BUDGET');const s=fs.statfsSync(path,{bigint:true}),free=s.bavail*s.bsize;return{free_bytes:Number(free),required_bytes:needed,ok:free>=BigInt(needed)};}
+export function quantile(values,p){if(!values.length)return null;const a=[...values].sort((x,y)=>x-y);return a[Math.max(0,Math.ceil(a.length*p)-1)];}
+export function summary(values){return{count:values.length,p50_ms:quantile(values,.5),p95_ms:quantile(values,.95),p99_ms:quantile(values,.99),max_ms:values.length?values.reduce((m,x)=>Math.max(m,x),0):null};}
+export function stageConfig(n,activity=.1,cap=100){if(![50,100,500,1000,5000,10000].includes(n)||![.02,.1,.2].includes(activity)||!Number.isInteger(cap)||cap<1||cap>250)throw Error('INVALID_STAGE');const registered=n*5,target=Math.ceil(registered*activity);return{companies:n,registered_users:registered,activity,target_VUs:target,executed_VUs:Math.min(cap,target),target_capped:target>cap};}
+
+export async function assertSyntheticServer(db,raw){const u=localDatabase(raw);const[r]=await db`SELECT current_database() name,host(inet_server_addr()) address,current_setting('server_version_num') version`;if(r.name!==u.pathname.slice(1)||!['127.0.0.1','::1'].includes(r.address)||Number(r.version)<160000||Number(r.version)>=170000)throw Error('SYNTHETIC_POSTGRES16_REQUIRED');}

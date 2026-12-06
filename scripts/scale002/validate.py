@@ -1,0 +1,9 @@
+"""Sequential final checks, run after measured workloads, persistent incremental logs."""
+import subprocess,json,time,pathlib
+root=pathlib.Path(__file__).resolve().parents[2];out=pathlib.Path('/workspace/scale-002-evidence');checks=[]
+commands=[('runtime',['node','--version']),('pnpm',['pnpm','--version']),('frozen-final',['pnpm','install','--frozen-lockfile','--store-dir','/dev/shm/nom001-store','--virtual-store-dir','/dev/shm/nom001-virtual-store']),('typecheck-api',['pnpm','--filter','@workspace/api','typecheck']),('typecheck-erp',['pnpm','--filter','@workspace/web','exec','tsc','--noEmit']),('typecheck-pos',['pnpm','--filter','@workspace/pos','exec','tsc','--noEmit']),('typecheck-migrations',['pnpm','exec','tsc','--noEmit','--skipLibCheck','--target','es2022','--module','nodenext','--moduleResolution','nodenext','--allowImportingTsExtensions','--esModuleInterop','--types','node','--typeRoots','packages/db/node_modules/@types','packages/db/src/migrate.ts']),('unit-final',['pnpm','--filter','@workspace/api','test']),('postgres-final',['pnpm','--filter','@workspace/api','test:integration']),('contracts-final',['node','--test','scripts/ops-backup-safety.test.mjs','scripts/ops002-command-safety.test.mjs','scripts/scale002/contracts.test.mjs']),('build-erp',['pnpm','--filter','@workspace/web','build']),('build-pos',['pnpm','--filter','@workspace/pos','build']),('migration-repeat-1',['pnpm','--filter','@workspace/db','migrate']),('migration-repeat-2',['pnpm','--filter','@workspace/db','migrate'])]
+for name,command in commands:
+ start=time.monotonic()
+ with (out/(name+'.log')).open('x') as log:r=subprocess.run(command,cwd=root,stdout=log,stderr=subprocess.STDOUT)
+ checks.append({'check':name,'command':command,'exit':r.returncode,'seconds':round(time.monotonic()-start,2)})
+ (out/'validation-final.json').write_text(json.dumps(checks,indent=2));print(name,r.returncode,flush=True)

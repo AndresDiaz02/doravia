@@ -1,0 +1,7 @@
+import subprocess,hashlib,json,pathlib
+root=pathlib.Path(__file__).resolve().parents[2];base='fa3468c5351e25cf2296e93fb50d381539552af1';out=pathlib.Path('/workspace/scale-002-evidence');paths=subprocess.check_output(['git','ls-tree','-r','--name-only',base],cwd=root,text=True).splitlines();tests=[p for p in paths if(p.startswith('apps/api/src/__tests__/')and p.endswith('.test.ts'))or p in ['scripts/ops-backup-safety.test.mjs','scripts/ops002-command-safety.test.mjs']];checks=[]
+for p in tests:
+ old=subprocess.check_output(['git','show',base+':'+p],cwd=root);new=(root/p).read_bytes();checks.append({'path':p,'sha256':hashlib.sha256(new).hexdigest(),'byte_identical':old==new})
+bundles=json.loads((out/'prior-bundles.json').read_text())
+for b in bundles:b['verified_again']=hashlib.sha256(pathlib.Path(b['path']).read_bytes()).hexdigest()==b['sha256']
+result={'base':base,'inherited_test_source_files':len(checks),'all_inherited_tests_byte_identical':all(c['byte_identical']for c in checks),'test_files':checks,'prior_bundle_count':len(bundles),'prior_bundles':bundles,'all_prior_bundles_unchanged':all(b['verified_again']for b in bundles),'main':subprocess.check_output(['git','rev-parse','main'],cwd=root,text=True).strip()};(out/'preservation-final.json').write_text(json.dumps(result,indent=2));assert result['all_inherited_tests_byte_identical']and result['all_prior_bundles_unchanged']and len(bundles)==16;print(len(checks),'inherited test sources and16 bundles unchanged')

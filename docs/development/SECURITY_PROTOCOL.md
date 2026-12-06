@@ -12,3 +12,5 @@ Registrar solo campos permitidos y request_id generado en servidor; nunca argume
 
 ## OPS002 — credenciales y journal
 Credenciales fiscales y bundles de credenciales de pagos usan descifrado autenticado estricto; nunca el fallback plaintext general. No cifrar un envelope como plaintext, no habilitar proveedor al guardar clave, no exponer sufijos. Formatos ambiguos, tags/keys incorrectos y fuentes duplicadas se bloquean. Transición interna requiere empresa, HMAC, fuente y aprobación; reviewed no autentica un operador y no existe endpoint/CLI masivo. La autorización de un ejecutor futuro debe verificarse por separado. Rotación global del master requiere todas las clases cifradas, custodia y mantenimiento; un helper fiscal no la completa. Separar roles DDL/journal/runtime externamente antes de GO productivo.
+
+SCALE002: excluir tokens de sesiones sintéticas de los paquetes; usar IP literal loopback y prefijo exclusivo de base. La revisión de tenant_id en respuestas de carga es complementaria a pruebas negativas de autorización; no acredita por sí sola aislamiento completo.

@@ -1,0 +1,11 @@
+import{test}from'node:test';import assert from'node:assert/strict';import{localDatabase,stageConfig,summary,storageBudget,assertSyntheticServer}from'./guard.mjs';
+test('rejects external, ordinary and option-bearing database targets',()=>{for(const u of ['postgres://x@prod/doravia','postgres://x@127.0.0.1/doravia','postgres://x@127.0.0.1/doravia_test_scale002_load?sslmode=disable','https://127.0.0.1/doravia_test_scale002_load'])assert.throws(()=>localDatabase(u));});
+test('accepts exclusive literal-loopback fixture',()=>assert.equal(localDatabase('postgres://x@127.0.0.1/doravia_test_scale002_load').hostname,'127.0.0.1'));
+test('stored cardinality never implies achieved concurrency',()=>{const s=stageConfig(10000,.1,100);assert.equal(s.registered_users,50000);assert.equal(s.target_VUs,5000);assert.equal(s.executed_VUs,100);assert.equal(s.target_capped,true);});
+test('small hypothesis can be uncapped',()=>assert.equal(stageConfig(50,.1,100).target_capped,false));
+test('unsupported or unsafe stage rejected',()=>{for(const args of [[3,.1,100],[50,1,100],[50,.1,251]])assert.throws(()=>stageConfig(...args));});
+test('empty measurements remain unknown',()=>assert.equal(summary([]).p95_ms,null));
+test('nearest rank percentiles preserve tail',()=>{const s=summary(Array.from({length:100},(_,i)=>i+1));assert.equal(s.p50_ms,50);assert.equal(s.p95_ms,95);assert.equal(s.p99_ms,99);});
+test('storage budget rejects invalid requirements',()=>{assert.throws(()=>storageBudget('/workspace',-1));assert.throws(()=>storageBudget('/workspace',NaN));});
+test('server identity checked independently of URL',async()=>{const u='postgres://x@127.0.0.1/doravia_test_scale002_load';for(const r of [{name:'other',address:'127.0.0.1',version:160000},{name:'doravia_test_scale002_load',address:'10.0.0.1',version:160000},{name:'doravia_test_scale002_load',address:'127.0.0.1',version:150000}])await assert.rejects(assertSyntheticServer(async()=>[r],u));});
+test('matching PostgreSQL16 fixture accepted',async()=>await assertSyntheticServer(async()=>[{name:'doravia_test_scale002_load',address:'127.0.0.1',version:160016}],'postgres://x@127.0.0.1/doravia_test_scale002_load'));

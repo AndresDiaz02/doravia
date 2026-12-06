@@ -1,0 +1,11 @@
+# NOM003 reproducibility
+
+Run only on synthetic loopback PostgreSQL16 databases named `doravia_test_nom003*`. Never use customer/production credentials. Node22 and pnpm11.13.1; install frozen as documented in the permanent protocols. New migration identity `nom003/0005-versioned-corrections`; never edit an applied checksum. All mutations retain the existing synthetic-runtime guard and tenant authorization.
+
+- `normative.py`: generates43-topic JSON/CSV from the28 inherited topics and15 additions; not legal approval.
+- `preservation.py`: byte-compares inherited tests, frozen migrations/seeds/catalog/lockfile and18 original bundles against NOM002.
+- `history-proof.mjs`: expects a restored NOM002-era synthetic schema in `doravia_test_nom003_history`; compares all old public rows/columns/constraints/indexes/sequences, upgrades, repeats/concurrent migrates, restores and repeats again. Its original fixture contains V1 payroll on NOM002 schema, not a complete historic customer population.
+- `restore-current.mjs`: backs up the current exclusive synthetic test database; restores158 tables including new revisions/payment reversals and verifies rows, structure, sequences, triggers/functions, repeat migrations and authenticated decryption. Generated dump is synthetic and unencrypted; it is not an approved production backup procedure.
+- `browser.mjs`: uses built ERP/POS and a real local API with network blocked except loopback, Chromium, synthetic session from `apps/api/scripts/nom003-browser-seed.ts`. No mocked/intercepted API payloads or external models. Change `NOM003_BROWSER_LABEL` for each attempt; preserve every failure/capture. Build with `VITE_API_URL=''` for proxy-local routing. The script needs a fresh reviewed-version2 fixture, then creates version3.
+
+Unit/integration tests live in `apps/api/src/__tests__/nom003-*`. The independent expected corpus is `docs/payroll/NOM-003-INDEPENDENT-CORPUS.json`; formulas/amounts were hand-derived, never generated from the implementation. No fixture minimum is an official tariff. Full PostgreSQL runner serializes suites and resets only its explicitly authorized exclusive database; never run against browser/history databases simultaneously.

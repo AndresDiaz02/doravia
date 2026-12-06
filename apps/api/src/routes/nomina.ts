@@ -20,6 +20,13 @@ import { listarNumeracionesNomina, registrarNumeracionNomina } from "../services
 const router = Router();
 router.use(async(req,res,next)=>{try{const a=await currentAccess(req.userId,req.tenantId);if(a.role!=='admin'&&!(a.role==='contador'&&a.contable))return res.status(403).json({code:'PAYROLL_PERMISSION_REQUIRED',error:'La información salarial requiere autorización vigente.'});return next();}catch{return res.status(403).json({code:'PAYROLL_ACCESS_REVOKED'});}});
 router.use('/integridad',payrollIntegrityRouter);
+// A corrected version must never be displayed/exported through frozen legacy detail rows.
+router.get(['/periodos/:id','/periodos/:id/pdf'],async(req,res,next)=>{try{
+ // Parent middleware has revalidated current salary permissions. The owned legacy handler preserves its 404 contract.
+ const rows=await db.execute(sql`SELECT id FROM nom003_period_revisions WHERE tenant_id=${req.tenantId}::uuid AND period_id=${req.params.id}::uuid LIMIT 1`);
+ if(rows.length)return res.status(409).json({code:'NOM003_VERSIONED_VIEW_REQUIRED',error:'Este período tiene correcciones versionadas. Consulta la liquidación revisable y su desprendible por versión.'});return next();
+}catch{return res.status(403).json({code:'PAYROLL_ACCESS_REVOKED'});}});
+
 router.post(['/periodos/:id/calcular','/periodos/:id/aprobar'],legacyFiscalBoundary);
 router.post(['/periodos/:id/emitir','/alistamiento-plemsi/sincronizar-numeraciones'],legacyFiscalBoundary);
 
@@ -141,7 +148,7 @@ router.get("/empleados", async (req, res) => {
 
     res.json(rows);
   } catch (err) {
-    console.error("Error en GET /nomina/empleados:", err);
+    console.error(JSON.stringify({event:"payroll_route_failed",route:'GET /nomina/empleados',details_redacted:true}));
     res.status(500).json({ error: "Error interno del servidor." });
   }
 });
@@ -165,7 +172,7 @@ router.get("/empleados/:id", async (req, res) => {
 
     res.json({ ...safe, datos_bancarios });
   } catch (err) {
-    console.error("Error en GET /nomina/empleados/:id:", err);
+    console.error(JSON.stringify({event:"payroll_route_failed",route:'GET /nomina/empleados/:id',details_redacted:true}));
     res.status(500).json({ error: "Error interno del servidor." });
   }
 });
@@ -254,7 +261,7 @@ router.post("/empleados", requireRole(["admin"]), async (req, res) => {
     if (err?.code === "23505") {
       return res.status(409).json({ error: "Ya existe un empleado con esa cédula en esta empresa." });
     }
-    console.error("Error en POST /nomina/empleados:", err);
+    console.error(JSON.stringify({event:"payroll_route_failed",route:'POST /nomina/empleados',details_redacted:true}));
     res.status(500).json({ error: "Error interno del servidor." });
   }
 });
@@ -305,7 +312,7 @@ router.patch("/empleados/:id", requireRole(["admin"]), async (req, res) => {
 
     res.json(updated);
   } catch (err) {
-    console.error("Error en PATCH /nomina/empleados/:id:", err);
+    console.error(JSON.stringify({event:"payroll_route_failed",route:'PATCH /nomina/empleados/:id',details_redacted:true}));
     res.status(500).json({ error: "Error interno del servidor." });
   }
 });
@@ -338,7 +345,7 @@ router.patch("/empleados/:id/retirar", requireRole(["admin"]), async (req, res) 
 
     res.json(updated);
   } catch (err) {
-    console.error("Error en PATCH /nomina/empleados/:id/retirar:", err);
+    console.error(JSON.stringify({event:"payroll_route_failed",route:'PATCH /nomina/empleados/:id/retirar',details_redacted:true}));
     res.status(500).json({ error: "Error interno del servidor." });
   }
 });
@@ -363,7 +370,7 @@ router.delete("/empleados/:id", requireRole(["admin"]), async (req, res) => {
       .where(and(eq(empleados.id, req.params.id), eq(empleados.tenant_id, req.tenantId)));
     res.json({ ok: true });
   } catch (err) {
-    console.error("Error en DELETE /nomina/empleados/:id:", err);
+    console.error(JSON.stringify({event:"payroll_route_failed",route:'DELETE /nomina/empleados/:id',details_redacted:true}));
     res.status(500).json({ error: "Error interno del servidor." });
   }
 });
@@ -383,7 +390,7 @@ router.get("/empleados/:empleadoId/contratos", async (req, res) => {
 
     res.json(rows);
   } catch (err) {
-    console.error("Error en GET /nomina/empleados/:empleadoId/contratos:", err);
+    console.error(JSON.stringify({event:"payroll_route_failed",route:'GET /nomina/empleados/:empleadoId/contratos',details_redacted:true}));
     res.status(500).json({ error: "Error interno del servidor." });
   }
 });
@@ -439,7 +446,7 @@ router.post("/empleados/:empleadoId/contratos", requireRole(["admin"]), async (r
 
     res.status(201).json(nuevo);
   } catch (err) {
-    console.error("Error en POST /nomina/empleados/:empleadoId/contratos:", err);
+    console.error(JSON.stringify({event:"payroll_route_failed",route:'POST /nomina/empleados/:empleadoId/contratos',details_redacted:true}));
     res.status(500).json({ error: "Error interno del servidor." });
   }
 });
@@ -460,7 +467,7 @@ router.get("/periodos", async (req, res) => {
 
     res.json(rows);
   } catch (err) {
-    console.error("Error en GET /nomina/periodos:", err);
+    console.error(JSON.stringify({event:"payroll_route_failed",route:'GET /nomina/periodos',details_redacted:true}));
     res.status(500).json({ error: "Error interno del servidor." });
   }
 });
@@ -503,7 +510,7 @@ router.get("/periodos/:id", async (req, res) => {
 
     res.json({ ...periodo, empleados: detalle, modo_nomina: nominaModo() });
   } catch (err) {
-    console.error("Error en GET /nomina/periodos/:id:", err);
+    console.error(JSON.stringify({event:"payroll_route_failed",route:'GET /nomina/periodos/:id',details_redacted:true}));
     res.status(500).json({ error: "Error interno del servidor." });
   }
 });
@@ -539,7 +546,7 @@ router.post("/periodos/:id/calcular", requireRole(["admin"]), async (req, res) =
     res.json(resultado);
   } catch (err) {
     if (manejarErrorEstado(err, res)) return;
-    console.error("Error en POST /nomina/periodos/:id/calcular:", err);
+    console.error(JSON.stringify({event:"payroll_route_failed",route:'POST /nomina/periodos/:id/calcular',details_redacted:true}));
     res.status(500).json({ error: "Error interno del servidor." });
   }
 });
@@ -555,7 +562,7 @@ router.post("/periodos/:id/aprobar", requireRole(["admin"]), async (req, res) =>
     res.json(periodo);
   } catch (err) {
     if (manejarErrorEstado(err, res)) return;
-    console.error("Error en POST /nomina/periodos/:id/aprobar:", err);
+    console.error(JSON.stringify({event:"payroll_route_failed",route:'POST /nomina/periodos/:id/aprobar',details_redacted:true}));
     res.status(500).json({ error: "Error interno del servidor." });
   }
 });
@@ -581,7 +588,7 @@ router.post("/periodos/:id/emitir", async (req, res) => {
     res.json(resultado);
   } catch (err) {
     if (manejarErrorEstado(err, res)) return;
-    console.error("Error en POST /nomina/periodos/:id/emitir:", err);
+    console.error(JSON.stringify({event:"payroll_route_failed",route:'POST /nomina/periodos/:id/emitir',details_redacted:true}));
     res.status(500).json({ error: "Error interno del servidor." });
   }
 });
@@ -611,7 +618,7 @@ router.get("/periodos/:id/pdf", async (req, res) => {
     res.setHeader("Content-Disposition", `attachment; filename=nomina_${periodo.ano}_${periodo.mes}${periodo.quincena ? `_q${periodo.quincena}` : ""}.pdf`);
     pdfStream.pipe(res);
   } catch (err) {
-    console.error("Error en GET /nomina/periodos/:id/pdf:", err);
+    console.error(JSON.stringify({event:"payroll_route_failed",route:'GET /nomina/periodos/:id/pdf',details_redacted:true}));
     if (!res.headersSent) res.status(500).json({ error: "Error interno al generar el PDF." });
   }
 });
@@ -642,7 +649,7 @@ router.get("/config-global", async (_req, res) => {
     const [config] = await db.select().from(nomina_config_global).where(eq(nomina_config_global.id, "global")).limit(1);
     res.json(config ?? { id: "global", banner_activo: true, banner_mensaje: "MÓDULO EN CONFIGURACIÓN — No emitir nómina real hasta que se validen parámetros tributarios" });
   } catch (err) {
-    console.error("Error en GET /nomina/config-global:", err);
+    console.error(JSON.stringify({event:"payroll_route_failed",route:'GET /nomina/config-global',details_redacted:true}));
     res.status(500).json({ error: "Error interno del servidor." });
   }
 });

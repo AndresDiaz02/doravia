@@ -1,3 +1,7 @@
+import{reviewedSettlementPreview}from'../services/payroll/nom003/settlement.js';
+import{createRevision,revisionStatus}from'../services/payroll/nom003/versions.js';
+import{reverseSimulatedPayment,reconciliationMonth}from'../services/payroll/nom003/recovery.js';
+import{salaryPrivacyStatus,salaryProtectionCandidate,payrollInterchangeDraft}from'../services/payroll/nom003/privacy.js';
 import{postSimulatedPayrollPayment,reconcilePayrollPayment}from'../services/payroll/payment.js';
 import{createReviewedPeriod,reviewedPolicyStatus}from'../services/payroll/reviewed-period.js';
 import{payrollSummary,payrollPDF}from'../services/payroll/presentation.js';
@@ -12,6 +16,14 @@ import {preparePayrollFiscal,preparePayrollAdjustment} from '../services/payroll
 const r=Router();const handle=(fn:(q:any,s:any)=>Promise<any>)=>(q:any,s:any)=>void fn(q,s).catch(()=>s.status(409).json({code:'NOM001_REVIEW_REQUIRED',error:'Operación no completada. Revisa autorización, contrato, vigencias, novedades, versión y configuración. No se realizó un pago ni emisión real.'}));
 r.use((_q,s,next)=>{s.header('Cache-Control','private, no-store');next();});
 const key=(q:any)=>q.header('Idempotency-Key');
+r.post('/nom003/liquidacion-previa',handle(async(q,s)=>s.json(await reviewedSettlementPreview(q.tenantId,q.userId,q.body))));
+r.get('/nom003/periodos/:id/revision',handle(async(q,s)=>s.json(await revisionStatus(q.tenantId,q.userId,q.params.id))));
+r.post('/nom003/periodos/:id/revision',handle(async(q,s)=>s.json(await createRevision(q.tenantId,q.userId,q.params.id,q.body,key(q)))));
+r.post('/nom003/pagos/:id/revertir',handle(async(q,s)=>s.json(await reverseSimulatedPayment(q.tenantId,q.userId,q.params.id,q.body,key(q)))));
+r.get('/nom003/conciliacion/:year/:month',handle(async(q,s)=>s.json(await reconciliationMonth(q.tenantId,q.userId,Number(q.params.year),Number(q.params.month)))));
+r.get('/nom003/privacidad',handle(async(q,s)=>s.json(await salaryPrivacyStatus(q.tenantId,q.userId))));
+r.post('/nom003/empleados/:id/proteccion-candidata',handle(async(q,s)=>{exactObject(q.body,['reason']);s.json(await salaryProtectionCandidate(q.tenantId,q.userId,q.params.id,q.body.reason,key(q)));}));
+r.get('/nom003/liquidaciones/:id/intercambio-previo',handle(async(q,s)=>s.json(await payrollInterchangeDraft(q.tenantId,q.userId,q.params.id))));
 r.get('/nom002/estado',handle(async(q,s)=>s.json(await reviewedPolicyStatus(q.tenantId,q.userId))));
 r.post('/nom002/periodos',handle(async(q,s)=>s.json(await createReviewedPeriod(q.tenantId,q.userId,q.body,key(q)))));
 r.post('/nom002/liquidacion-previa',handle(async(q,s)=>{await db.transaction(tx=>payrollAccess(tx,q.tenantId,q.userId));payrollSynthetic();s.json(settlementPreview(q.body));}));

@@ -17,3 +17,8 @@ SCALE002: las optimizaciones requieren medición antes/después con cohortes y c
 
 ## NOM002
 Extensiones normativas candidatas deben convivir con NOM001-v1 y conservar snapshots históricos. Bases, días y acumulados desconocidos no se infieren. Configuración cifrada/inmutable; nuevas referencias contables mediante versiones OPS002 separadas. Mantener los casos esenciales no verificados bloqueados y distinguir fórmula aritmética de elegibilidad legal. Una cadena review no aprueba políticas. No llamar pnpm desde un clon con node_modules enlazado al workspace: puede reinstalar paquetes sobre el destino; usar ejecución Node/tsx directa y dependencias congeladas comprobadas.
+
+
+## NOM003
+
+NOM003: correcciones por nueva revisión cifrada con CAS de revisión/hash/run y motivo. Nunca sobrescribir políticas, novedades, acumulados, detalles aprobados o snapshots. Una corrección no recalcula automáticamente. Override de política solo candidato sintético en la nueva definición; el vínculo a la política original y snapshot permanece trazable.

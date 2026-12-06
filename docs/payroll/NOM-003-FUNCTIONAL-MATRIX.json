@@ -1,0 +1,226 @@
+[
+  {
+    "feature": "Empleados/contratos/roles",
+    "origin": "NOM001/002 + SEC003/004",
+    "status": "Heredado; permisos vigentes preservados",
+    "source": "apps/api/src/services/payroll/service.ts:payrollAccess",
+    "limitations": "Maestros numéricos, contratos/salarios deben concordar; no reescritura histórica",
+    "commercial_enabled": false
+  },
+  {
+    "feature": "Período mensual/quincenal y parcial",
+    "origin": "NOM002",
+    "status": "Heredado preservado",
+    "source": "apps/api/src/services/payroll/reviewed-calculation.ts",
+    "limitations": "Días/bases revisados; no calendario legal derivado",
+    "commercial_enabled": false
+  },
+  {
+    "feature": "Revisión y configuración corregida",
+    "origin": "NOM003",
+    "status": "Implementada local/sintética",
+    "source": "apps/api/src/services/payroll/nom003/versions.ts:createRevision",
+    "limitations": "CAS; motivo; nuevas versiones cifradas; override candidato de política dentro del snapshot, no cambio de original",
+    "commercial_enabled": false
+  },
+  {
+    "feature": "Novedades/acumulados",
+    "origin": "NOM003",
+    "status": "Proyección corregida append-only",
+    "source": "apps/api/src/services/payroll/nom003/versions.ts:effectiveNovelties",
+    "limitations": "Anulación/reemplazo de novedad; bases/acumulados explícitos; no recálculo de aprobados",
+    "commercial_enabled": false
+  },
+  {
+    "feature": "Incapacidad común",
+    "origin": "NOM003",
+    "status": "Aritmética candidata; contabilidad especial bloqueada",
+    "source": "apps/api/src/services/payroll/nom003/rules.ts:commonIncapacity",
+    "limitations": "Hasta180d, base/episodio/piso revisados; no recobro EPS automático ni extensiones especiales",
+    "commercial_enabled": false
+  },
+  {
+    "feature": "Incapacidad laboral",
+    "origin": "NOM003",
+    "status": "Aritmética candidata; contabilidad especial bloqueada",
+    "source": "apps/api/src/services/payroll/nom003/rules.ts:labourIncapacity",
+    "limitations": "100% base revisada, excluye accidente; IBL/calificación/prórroga y ARL requieren revisión",
+    "commercial_enabled": false
+  },
+  {
+    "feature": "Licencia remunerada/no remunerada",
+    "origin": "NOM003",
+    "status": "Reemplazo candidato con clasificación humana",
+    "source": "apps/api/src/services/payroll/nom003/calculation.ts",
+    "limitations": "IBC, elegibilidad y días de prestaciones independientes; no inferidos por etiqueta",
+    "commercial_enabled": false
+  },
+  {
+    "feature": "Maternidad/paternidad",
+    "origin": "NOM003",
+    "status": "Caso ordinario candidato; contabilidad especial bloqueada",
+    "source": "apps/api/src/services/payroll/nom003/calculation.ts",
+    "limitations": "Derechos126/14d explícitos; variantes, ampliaciones, elegibilidad requieren revisión",
+    "commercial_enabled": false
+  },
+  {
+    "feature": "Vacaciones disfrutadas",
+    "origin": "NOM003",
+    "status": "Candidato con apertura/calendario; contabilidad bloqueada",
+    "source": "apps/api/src/services/payroll/nom003/versions.ts:knownVacationUsage",
+    "limitations": "Consumo fechado solo de V3 posted; apertura revisada incluye legado, no heurísticas",
+    "commercial_enabled": false
+  },
+  {
+    "feature": "Vacaciones compensadas",
+    "origin": "NOM003",
+    "status": "Candidato ordinario <=7.5d; contabilidad bloqueada",
+    "source": "apps/api/src/services/payroll/nom003/calculation.ts",
+    "limitations": "Acuerdo escrito y saldo; no confundir con retiro",
+    "commercial_enabled": false
+  },
+  {
+    "feature": "Horas extras/recargos",
+    "origin": "NOM001/002 + NOM003",
+    "status": "Combinados candidatos ampliados",
+    "source": "apps/api/src/services/payroll/nom003/rules.ts:combinedPremium",
+    "limitations": "Clasificación exclusiva, divisor/base pagada revisados;2h/día12h/semana compartidos",
+    "commercial_enabled": false
+  },
+  {
+    "feature": "IBC por novedades",
+    "origin": "NOM003",
+    "status": "Entrada independiente revisada, derivación integral pendiente",
+    "source": "apps/api/src/services/payroll/nom003/calculation.ts",
+    "limitations": "Seis bases; desconocidosNULL; no algoritmo normativo completo de cada novedad",
+    "commercial_enabled": false
+  },
+  {
+    "feature": "Seguridad social/exoneración/solidaridad",
+    "origin": "NOM003",
+    "status": "Perfil legado candidato restringido",
+    "source": "apps/api/src/services/payroll/nom003/calculation.ts",
+    "limitations": "Exoneración explícita;1%4..<16min;>=16min, especial y transición individual bloqueados",
+    "commercial_enabled": false
+  },
+  {
+    "feature": "Régimen/transición pensional",
+    "origin": "NOM003",
+    "status": "Bloqueo de selección automática",
+    "source": "apps/api/src/services/payroll/nom003/calculation.ts",
+    "limitations": "Perfil desconocido y fecha>=2027-04-01 no aprueban; revisión C264/A1353 y posteriores",
+    "commercial_enabled": false
+  },
+  {
+    "feature": "Retención laboral",
+    "origin": "NOM003",
+    "status": "Tabla383 sobre base mensual ya depurada",
+    "source": "apps/api/src/services/payroll/nom003/rules.ts:retention383",
+    "limitations": "Depuración/procedimiento2, límites y casos especiales no implementados integralmente",
+    "commercial_enabled": false
+  },
+  {
+    "feature": "Prestaciones/provisiones",
+    "origin": "NOM002 + NOM003",
+    "status": "Heredado exacto con días/bases revisadas y NULL ampliado",
+    "source": "apps/api/src/services/payroll/nom003/calculation.ts",
+    "limitations": "Interés negativo requiere ajuste; apertura no inferida; no se declara modelo normativo integral",
+    "commercial_enabled": false
+  },
+  {
+    "feature": "Liquidación definitiva",
+    "origin": "NOM002 + NOM003",
+    "status": "Vista previa parcial; ejecución bloqueada",
+    "source": "apps/api/src/services/payroll/nom003/settlement.ts",
+    "limitations": "Componentes conocidos/subtotal; indemnización ordinaria helper candidato; deducciones/netoNULL",
+    "commercial_enabled": false
+  },
+  {
+    "feature": "Aprobación bloqueada y recuperación",
+    "origin": "NOM003",
+    "status": "Implementada",
+    "source": "apps/api/src/services/payroll/service.ts:reviewPayroll",
+    "limitations": "No aprueba desconocidos; versión anterior inmutable/sustituida",
+    "commercial_enabled": false
+  },
+  {
+    "feature": "Causación ordinaria",
+    "origin": "FIN001/002 + NOM001/002 + NOM003",
+    "status": "Sintética transaccional/idempotente",
+    "source": "apps/api/src/services/payroll/service.ts:postPayroll",
+    "limitations": "Referencia tipada nomina_revision por run; mapeo especial EPS/ARL/vacaciones no aprobado => bloqueo",
+    "commercial_enabled": false
+  },
+  {
+    "feature": "Reversión de nómina",
+    "origin": "NOM001 + NOM003",
+    "status": "Preservada y compatible con revisión",
+    "source": "apps/api/src/services/payroll/service.ts:reversePayroll",
+    "limitations": "Primero reversar pagos; bloqueo fiscal; períodos cerrados y partida doble preservados",
+    "commercial_enabled": false
+  },
+  {
+    "feature": "Pagos y reversión",
+    "origin": "NOM002 + NOM003",
+    "status": "Solo registro/asiento simulado y reversión explícita",
+    "source": "apps/api/src/services/payroll/nom003/recovery.ts:reverseSimulatedPayment",
+    "limitations": "Sin banco; referencia/hash/idempotencia; no elimina original; real_bank_settledNULL",
+    "commercial_enabled": false
+  },
+  {
+    "feature": "Conciliación mensual/quincenal",
+    "origin": "NOM003",
+    "status": "Suma determinista de versiones vigentes",
+    "source": "apps/api/src/services/payroll/nom003/recovery.ts:reconciliationMonth",
+    "limitations": "FaltantesNULL/parcial; sin ajuste automático; no certifica PILA",
+    "commercial_enabled": false
+  },
+  {
+    "feature": "PILA",
+    "origin": "NOM003",
+    "status": "Borrador interno; formato operador bloqueado",
+    "source": "apps/api/src/services/payroll/nom003/privacy.ts:payrollInterchangeDraft",
+    "limitations": "Códigos/operador/redondeoNULL; sin transmisión ni archivo productivo",
+    "commercial_enabled": false
+  },
+  {
+    "feature": "Fiscal/ajuste de nómina",
+    "origin": "FE001 + NOM002 + NOM003",
+    "status": "Legado sintético preservado; V3 restringido",
+    "source": "apps/api/src/services/payroll/fiscal.ts",
+    "limitations": "No usar detalle V2 congelado para V3; contrato de nueva fuente y FE002 pendientes",
+    "commercial_enabled": false
+  },
+  {
+    "feature": "Privacidad salarial",
+    "origin": "NOM001/002 + NOM003",
+    "status": "Snapshots/revisiones cifrados; sombra candidata",
+    "source": "apps/api/src/services/payroll/nom003/privacy.ts",
+    "limitations": "Maestros/detalles numéricos legados sin cifrar; transición/rotación/retención requieren aprobación",
+    "commercial_enabled": false
+  },
+  {
+    "feature": "Logs y exportaciones",
+    "origin": "OPS001/002 + NOM003",
+    "status": "Errores legados redactados y exportación por versión",
+    "source": "apps/api/src/routes/nomina.ts",
+    "limitations": "No errorSQL/params/identificación/salario en console/Sentry; revisión externa de roles/retención pendiente",
+    "commercial_enabled": false
+  },
+  {
+    "feature": "ERP y desprendibles",
+    "origin": "NOM002 + NOM003",
+    "status": "Recorridos locales navegados a390/1280px",
+    "source": "apps/web/src/components/PayrollRecoveryPanel.tsx",
+    "limitations": "Configuración avanzada aúnJSON; pagos/mapeo/corrección completa por API; UX/lector/contraste no certificado",
+    "commercial_enabled": false
+  },
+  {
+    "feature": "Doravia AI salarial",
+    "origin": "AI001/002/003 + NOM001/002",
+    "status": "Bloqueado conservado",
+    "source": "apps/api/src/services/ai/tools.ts",
+    "limitations": "Sin modelos reales, no cálculo normativo/acciones autónomas; resumen autorizado determinista existente",
+    "commercial_enabled": false
+  }
+]

@@ -17,3 +17,8 @@ SCALE002: excluir tokens de sesiones sintéticas de los paquetes; usar IP litera
 
 ## NOM002
 PDF, exportaciones, resúmenes, configuración y conciliación salarial exigen autorización vigente. No incluir bases ni salarios en eventos/logs. Pago contable simulado no confirma banco. Configuración de revisión no habilita proveedor ni herramientas salariales externas. Fuente documental y revisión humana no otorgan permisos nuevos.
+
+
+## NOM003
+
+NOM003: bloquear vistas/exportaciones legadas de períodos corregidos. Autorización salarial vigente también para previews, reversión, borradores PILA y candidatos de cifrado. Maestros salariales numéricos NO están cifrados por snapshots; transición deshabilitada y sin reescritura. Errores de rutas/servicio legado no deben transportar SQL, params, salarios o identificaciones a logs/Sentry.

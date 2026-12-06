@@ -24,3 +24,8 @@ Pendiente autorizado/staging: revisión de cada base distinta, datos ambiguos, f
 
 ## NOM002
 Ruta candidata versionada para períodos mensuales/quincenales y días parciales revisados, provisiones exactas con bases/acumulados explícitos, PDF simulado, conciliación local, pagos contables sintéticos y preparación restringida de ajuste FE001. Cupo de empleados comprobado transaccionalmente. Pendiente para nómina integral: incapacidad/licencias, vacaciones disfrutadas, recargos combinados, IBC/exoneraciones/solidaridad y transición pensional, retención completa, indemnizaciones/liquidación final, reconciliación quincenal/PILA, revisión de configuración errónea y reversión de pagos/ajustes fiscales. Revisión laboral/contable especializada y FE002 siguen bloqueando comercialización. OPS/QA deben validar custodias, roles, retención y escenarios normativos independientes. No sustituir estas decisiones por tests aprobados.
+
+
+## NOM003
+
+NOM003: implementadas políticas aritméticas candidatas de ausencia, recargo combinado, retención sobre base depurada y recuperación versionada de liquidaciones/pagos simulados. Conciliación conserva importes registrados; PILA y neto definitivo no se infieren. Pendientes: motor integral IBC/licencias/casos especiales, transición pensional individual, solidaridad>=16SMLMV, depuración retención/procedimiento2, calendario/aperturas y retiro integral, fiscalización de fuente V3/FE002, protección maestros numéricos, IAM/rotación/retención, UX de configuración/mapeo y revisión especializada laboral/contable. QA001 debe utilizar checklist NOM003; no declarar cierre integral por pruebas aprobadas.

@@ -301,12 +301,12 @@ async function enviarNominaAPlemsi(
   });
 
   if (!resultado.ok) {
-    console.error(`[PLEMSI] Error nómina empleado ${empleado.cedula}: ${resultado.error}`);
+    console.error(JSON.stringify({event:"payroll_legacy_provider_error",details_redacted:true}));
     Sentry.withScope((scope) => {
       scope.setTag("tipo_error", "dian_emission");
       scope.setTag("tipo_documento", "nomina");
       scope.setContext("documento", { nomina_detalle_id: detalle.id, tenant_id: tenant.id, empleado_id: empleado.id });
-      Sentry.captureException(new Error(`Plemsi nomina emission failed: ${resultado.error}`));
+      Sentry.captureException(new Error("PAYROLL_LEGACY_PROVIDER_ERROR_REDACTED"));
     });
   }
 
@@ -375,7 +375,7 @@ export async function emitirPeriodo(
       if (!resultado.ok) advertencias.push(`${empleado.nombres} ${empleado.apellidos}: ${resultado.error}`);
     } catch (e) {
       advertencias.push(`${empleado.nombres} ${empleado.apellidos}: error inesperado al emitir.`);
-      console.error(`[NOMINA] Error inesperado emitiendo empleado ${empleado.id}:`, e);
+      console.error(JSON.stringify({event:"payroll_legacy_emission_error",details_redacted:true}));
     }
   }
 
@@ -383,9 +383,9 @@ export async function emitirPeriodo(
   try {
     asientoId = await crearAsientoNomina(tenantId, periodo, detalles);
   } catch (e) {
-    const msg = e instanceof Error ? e.message : "Error desconocido al crear asiento contable.";
+    const msg = "No se completó el asiento. Requiere revisión autorizada; detalles sensibles omitidos.";
     advertencias.push(`Asiento contable: ${msg}`);
-    console.error(`[CONTABILIDAD] Asiento nómina período ${periodo.id} fallido:`, msg);
+    console.error(JSON.stringify({event:"payroll_legacy_accounting_error",details_redacted:true}));
   }
 
   const [periodoFinal] = await db.update(nominas_periodo)

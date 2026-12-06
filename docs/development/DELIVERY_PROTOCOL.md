@@ -19,3 +19,8 @@ SCALE002: entregar resultados parciales/fallidos junto a mediciones válidas, de
 
 ## NOM002
 Conservar17 bundles previos, fuentes y evidencias; nuevo bundle y ZIP con hash externo. Separar GO técnico, laboral, contable, fiscal, seguridad, comercial y producción. Registrar agotamiento de disco por reinstalación involuntaria en clon y recuperación congelada; eliminar solo caché parcial reproducible, nunca originales históricos. El ZIP COM002 original sigue sin declararse recuperado. La matriz normativa debe identificar vigencias pendientes/compilaciones y no acreditar aprobación especializada.
+
+
+## NOM003
+
+NOM003: preservar los18 bundles originales con SHA256, ZIP con19 bundles incluido el nuevo, evidencias sintéticas y manifests. El ZIP original COM002 no se declara recuperado. Datos maestros heredados y capacidades parciales deben identificarse; GO técnico local no acredita nómina integral legal ni aprobación fiscal/comercial/productiva.

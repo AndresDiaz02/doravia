@@ -22,3 +22,8 @@ Las pruebas de carga deben registrar cardinalidad y densidad, roles, usuarios ú
 
 ## NOM002
 Comparar bases históricas completas antes/después y tras restauración; declarar tablas pobladas frente a vacías. Preservar fixtures NOM001 y todas las fuentes heredadas. Ensayar cupos, pagos concurrentes, rollback, período cerrado, referencias y privacidad. Medir3/10/25/50/100 empleados con BD exclusiva, sin suites/builds simultáneos; tres repeticiones no son SLA ni capacidad productiva. Navegador real con API loopback, pool sintético válido y red externa bloqueada; no retirar middleware ante403 del fixture. Conservar errores de almacenamiento y selectores.
+
+
+## NOM003
+
+NOM003: corpus independiente de aritmética racional, cambios de vigencia, NULL, incapacidades, vacaciones y recargos; conservar 1578 pruebas previas y sus archivos byte a byte. Probar CAS, idempotencia, rollback, reversión de pagos simulados y journals, quincenas y privacidad. Conservar fallos iniciales de migración/fixture/selectores/contratos y su corrección; navegador contra API local real con toda red externa bloqueada.

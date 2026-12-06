@@ -8,3 +8,7 @@ Restricciones permanentes: sin push, PR, merge hacia main, despliegue, producci�
 
 ## OPS001 — privacidad operacional
 Registrar solo campos permitidos y request_id generado en servidor; nunca argumentos console heredados, SQL/params, tokens, salarios, conversaciones o documentos. Métricas globales solo fundador y no-store. Sentry debe reconstruir eventos sin payloads privados; transporte externo requiere evaluación autorizada. Clave AES de backup aleatoria0600 fuera de Git/ZIP y custodia separada; checksum no sustituye autenticidad ni IAM. No ampliar acceso a pg_stat_activity o DDL del runtime sin revisión.
+
+
+## OPS002 — credenciales y journal
+Credenciales fiscales y bundles de credenciales de pagos usan descifrado autenticado estricto; nunca el fallback plaintext general. No cifrar un envelope como plaintext, no habilitar proveedor al guardar clave, no exponer sufijos. Formatos ambiguos, tags/keys incorrectos y fuentes duplicadas se bloquean. Transición interna requiere empresa, HMAC, fuente y aprobación; reviewed no autentica un operador y no existe endpoint/CLI masivo. La autorización de un ejecutor futuro debe verificarse por separado. Rotación global del master requiere todas las clases cifradas, custodia y mantenimiento; un helper fiscal no la completa. Separar roles DDL/journal/runtime externamente antes de GO productivo.

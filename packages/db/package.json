@@ -8,14 +8,14 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "seed": "tsx src/seed/index.ts",
-    "seed:prod": "tsx src/seed/prod.ts",
-    "seed:dian": "tsx src/seed/clientes-productos-dian.ts",
-    "seed:contador": "tsx src/seed/contador.ts",
-    "seed:pos-demo": "tsx src/seed/sync-pos-demo.ts",
-    "seed:demo-cosecha": "tsx src/seed/sync-demo-cosecha.ts",
-    "seed:nomina-pruebas": "tsx src/seed/nomina-pruebas.ts",
-    "push": "drizzle-kit push --force",
+    "seed": "node ../../scripts/run-db-command.mjs seed",
+    "seed:prod": "node ../../scripts/run-db-command.mjs seed:prod",
+    "seed:dian": "node ../../scripts/run-db-command.mjs seed:dian",
+    "seed:contador": "node ../../scripts/run-db-command.mjs seed:contador",
+    "seed:pos-demo": "node ../../scripts/run-db-command.mjs seed:pos-demo",
+    "seed:demo-cosecha": "node ../../scripts/run-db-command.mjs seed:demo-cosecha",
+    "seed:nomina-pruebas": "node ../../scripts/run-db-command.mjs seed:nomina-pruebas",
+    "push": "node ../../scripts/run-db-command.mjs push",
     "migrate": "tsx src/migrate.ts",
     "studio": "drizzle-kit studio",
     "drizzle-kit": "drizzle-kit"

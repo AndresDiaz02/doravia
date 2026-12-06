@@ -5,7 +5,7 @@ import multer from "multer";
 import { requireNotContador } from "../middleware/require-plan-feature.js";
 import { getDianConfigurationStatus } from "../services/dian.service.js";
 import { obtenerFoliosRestantes } from "../services/plemsi.service.js";
-import { encrypt } from "../services/encryption.js";
+import { encryptCredential,credentialFormat } from "../services/credential-envelope.js";
 import { getPlemsiCredentials, PlemsiNotConfiguredError } from "../services/get-plemsi-credentials.js";
 
 const router = Router();
@@ -303,7 +303,8 @@ router.get("/plemsi-config", requireNotContador, async (req, res) => {
       ambiente: row.plemsi_ambiente,
       habilitado: row.plemsi_habilitado,
       api_key_configurada: !!enc,
-      api_key_ultimos_4: enc ? enc.slice(-4) : null,
+      api_key_ultimos_4: null,
+      api_key_formato: credentialFormat(enc),
       proveedor_anterior: row.dian_proveedor_anterior,
     });
   } catch (err) {
@@ -324,20 +325,13 @@ router.patch("/plemsi", requireNotContador, async (req, res) => {
 
     const updateSet: Record<string, unknown> = {};
     if (api_key !== undefined && api_key !== "") {
-      updateSet.plemsi_api_key_encrypted = encrypt(api_key);
+      updateSet.plemsi_api_key_encrypted = encryptCredential(api_key);
     }
     if (empresa_id !== undefined) updateSet.plemsi_empresa_id = empresa_id || null;
     if (ambiente !== undefined) updateSet.plemsi_ambiente = ambiente;
     if (proveedor_anterior !== undefined) updateSet.dian_proveedor_anterior = proveedor_anterior || null;
 
-    // Marca como habilitado si tiene key (ya existente o recién guardada)
-    const [current] = await db
-      .select({ plemsi_api_key_encrypted: tenants.plemsi_api_key_encrypted })
-      .from(tenants)
-      .where(eq(tenants.id, req.tenantId))
-      .limit(1);
-    const tieneKey = updateSet.plemsi_api_key_encrypted !== undefined || !!current?.plemsi_api_key_encrypted;
-    if (tieneKey) updateSet.plemsi_habilitado = true;
+    // A credential update never grants fiscal habilitation. FE002 remains restricted.
 
     const [actualizado] = await db
       .update(tenants)
@@ -352,7 +346,8 @@ router.patch("/plemsi", requireNotContador, async (req, res) => {
       ambiente: actualizado.plemsi_ambiente,
       habilitado: actualizado.plemsi_habilitado,
       api_key_configurada: !!enc,
-      api_key_ultimos_4: enc ? enc.slice(-4) : null,
+      api_key_ultimos_4: null,
+      api_key_formato: credentialFormat(enc),
       proveedor_anterior: actualizado.dian_proveedor_anterior,
     });
   } catch (err) {

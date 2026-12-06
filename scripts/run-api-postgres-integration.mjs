@@ -80,6 +80,7 @@ try {
 
   const [coordinator] = await sql`SELECT pg_try_advisory_lock(hashtext(current_database()),hashtext('doravia:qa:schema-reset')) AS acquired`;
   if(coordinator.acquired!==true)throw Error('QA_SCHEMA_IN_USE: another suite owns this synthetic database. No schema reset performed.');
+  await sql.unsafe("DROP SCHEMA IF EXISTS doravia_migrations CASCADE");
   await sql.unsafe("DROP SCHEMA public CASCADE");
   await sql.unsafe("CREATE SCHEMA public");
   await sql.unsafe("GRANT ALL ON SCHEMA public TO CURRENT_USER");

@@ -1,7 +1,7 @@
 import { db } from "@workspace/db";
 import { configuracion_pagos_tenant } from "@workspace/db";
 import { eq } from "drizzle-orm";
-import { decrypt } from "../encryption.js";
+import { decryptEncrypted } from "../encryption.js";
 import { PagosNotConfiguredError } from "./types.js";
 import type { PagoProvider, CredencialesTenant } from "./types.js";
 import { boldProvider } from "./providers/bold.js";
@@ -50,7 +50,7 @@ export async function getTenantPagosConfig(tenantId: string): Promise<TenantPago
 // Intenta desencriptar y parsear las credenciales. No hace llamada de red real.
 export function probarConexion(credencialesEncriptadas: string, proveedor: string): { ok: boolean; error?: string } {
   try {
-    const raw = decrypt(credencialesEncriptadas);
+    const raw = decryptEncrypted(credencialesEncriptadas);
     JSON.parse(raw);
     if (!PROVIDERS[proveedor]) return { ok: false, error: `Proveedor desconocido: ${proveedor}` };
     return { ok: true };

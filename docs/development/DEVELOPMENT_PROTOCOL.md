@@ -8,3 +8,7 @@ Restricciones permanentes: sin push, PR, merge hacia main, despliegue, producci�
 
 ## OPS001 — límites operacionales
 No equiparar configuración IaC con servicio activo. Mantener Node22/pnpm11.13.1. Presupuestar conexiones por proceso (negocio10+readiness1+coordinación2; CLI/migradores adicionales), deadlines y almacenamiento antes de ejecutar. Sesiones advisory requieren conexión directa comprobada; no declarar seguro un pooler por una variable de entorno. Relojes globales alterados no son necesarios para las suites OPS. Ver docs/operations/OPS-001-RESILIENCE.md.
+
+
+## OPS002 — migraciones y backfills
+La ruta de despliegue usa el migrador versionado. Definiciones aplicadas se congelan por ID/checksum; no editar checksum, journal ni referencia para eludir un bloqueo. DDL/defaults iniciales solo sobre base vacía revalidada bajo locks transaccionales. Históricos requieren adopción estructural con evidencia explícita; no implica ejecución de transformaciones. Reparaciones, semillas y políticas de negocio no son DDL automático. Ver docs/operations/ops-002. db:migrate requiere URL explícita y no carga .env. Push/seeds CLI son exclusivamente sintéticos y no inicialización productiva.

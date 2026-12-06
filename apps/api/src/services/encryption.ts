@@ -1,36 +1,11 @@
-import crypto from "node:crypto";
+import crypto from 'node:crypto';
+const ALGO='aes-256-gcm';
+export function encryptionKey():Buffer{const raw=process.env.ENCRYPTION_KEY??'';if(!/^[A-Za-z0-9+/]{43}=?$/.test(raw))throw Error('ENCRYPTION_KEY_INVALID');const key=Buffer.from(raw,'base64');if(key.length!==32||key.toString('base64').replace(/=$/,'')!==raw.replace(/=$/,''))throw Error('ENCRYPTION_KEY_INVALID');return key;}
+export function encryptWithKey(text:string,key:Buffer){if(key.length!==32)throw Error('ENCRYPTION_KEY_INVALID');const iv=crypto.randomBytes(12),cipher=crypto.createCipheriv(ALGO,key,iv),encrypted=Buffer.concat([cipher.update(text,'utf8'),cipher.final()]);return`${iv.toString('hex')}:${cipher.getAuthTag().toString('hex')}:${encrypted.toString('hex')}`;}
+export function decryptWithKey(stored:string,key:Buffer){if(key.length!==32||!/^([a-fA-F0-9]{24}):([a-fA-F0-9]{32}):((?:[a-fA-F0-9]{2})*)$/.test(stored))throw Error('ENCRYPTED_ENVELOPE_INVALID');const[iv,tag,body]=stored.split(':');const decipher=crypto.createDecipheriv(ALGO,key,Buffer.from(iv,'hex'));decipher.setAuthTag(Buffer.from(tag,'hex'));return Buffer.concat([decipher.update(Buffer.from(body,'hex')),decipher.final()]).toString('utf8');}
+export function encrypt(text:string){return encryptWithKey(text,encryptionKey());}
+/** Historical non-credential compatibility only. Fiscal credential readers use decryptCredential. */
+export function decrypt(stored:string){if(!stored.includes(':'))return stored;return decryptWithKey(stored,encryptionKey());}
 
-const ALGO = "aes-256-gcm";
-const KEY_LEN = 32; // bytes
-
-function getMasterKey(): Buffer {
-  const raw = process.env.ENCRYPTION_KEY ?? "";
-  if (!raw) throw new Error("ENCRYPTION_KEY no configurada — necesaria para cifrar credenciales Plemsi.");
-  const buf = Buffer.from(raw, "base64");
-  if (buf.length !== KEY_LEN) throw new Error(`ENCRYPTION_KEY debe ser 32 bytes en base64 (recibido: ${buf.length} bytes).`);
-  return buf;
-}
-
-export function encrypt(text: string): string {
-  const key = getMasterKey();
-  const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv(ALGO, key, iv);
-  const encrypted = Buffer.concat([cipher.update(text, "utf8"), cipher.final()]);
-  const tag = cipher.getAuthTag();
-  // formato: iv(12):tag(16):ciphertext — todo en hex concatenado con ":"
-  return `${iv.toString("hex")}:${tag.toString("hex")}:${encrypted.toString("hex")}`;
-}
-
-export function decrypt(stored: string): string {
-  // Si no está en formato cifrado (migración legacy — texto plano), devuélvelo tal cual
-  if (!stored.includes(":")) return stored;
-  const [ivHex, tagHex, cipherHex] = stored.split(":");
-  if (!ivHex || !tagHex || !cipherHex) throw new Error("Formato de credencial inválido.");
-  const key = getMasterKey();
-  const iv = Buffer.from(ivHex, "hex");
-  const tag = Buffer.from(tagHex, "hex");
-  const ciphertext = Buffer.from(cipherHex, "hex");
-  const decipher = crypto.createDecipheriv(ALGO, key, iv);
-  decipher.setAuthTag(tag);
-  return decipher.update(ciphertext).toString("utf8") + decipher.final("utf8");
-}
+/** Sensitive structured payloads must never use the plaintext legacy fallback. */
+export function decryptEncrypted(stored:string){return decryptWithKey(stored,encryptionKey());}

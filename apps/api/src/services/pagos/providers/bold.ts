@@ -3,14 +3,14 @@ import type {
   PagoProvider, CrearLinkInput, CrearLinkResult,
   VerificarEstadoResult, ProcesarWebhookResult, CredencialesTenant, BoldCredenciales,
 } from "../types.js";
-import { decrypt } from "../../encryption.js";
+import { decryptEncrypted } from "../../encryption.js";
 
 // Implementación Bold para pagos de tenants a sus clientes finales.
 // NO modifica ni usa las credenciales de Doravia (BOLD_API_KEY/BOLD_SECRET_KEY).
 // Esas viven en bold.service.ts y son para suscripciones Doravia.
 
 function parseCreds(c: CredencialesTenant): BoldCredenciales {
-  const raw = decrypt(c.raw);
+  const raw = decryptEncrypted(c.raw);
   const parsed = JSON.parse(raw) as BoldCredenciales;
   if (!parsed.api_key || !parsed.secret_key) throw new Error("Credenciales Bold incompletas (api_key y secret_key requeridos).");
   return parsed;

@@ -1,0 +1,2 @@
+import type{Sql}from'postgres';import{is}from'drizzle-orm';import{PgTable,getTableConfig}from'drizzle-orm/pg-core';import*as schema from'../schema/index.js';
+export async function assertSchema(db:Sql){const actual=await db`SELECT table_name,column_name FROM information_schema.columns WHERE table_schema='public'`;const keys=new Set(actual.map(r=>r.table_name+'.'+r.column_name));for(const table of Object.values(schema))if(is(table,PgTable)){const c=getTableConfig(table);for(const col of c.columns)if(!keys.has(c.name+'.'+col.name))throw Error('SCHEMA_DRIFT_REVIEW_REQUIRED');}}

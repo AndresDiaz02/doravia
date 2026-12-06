@@ -1,0 +1,80 @@
+[
+  {
+    "id": "legacy-0005",
+    "line": 53,
+    "checksum": "0dcc0f02c44d42831e867d716221e51bb3a7f633b501430cd07ca659992dea61",
+    "category": "deferred_transformation"
+  },
+  {
+    "id": "legacy-0031",
+    "line": 152,
+    "checksum": "3b4a34c85387aec8116edbdb273f178e96566275b925e730eac7ab93deb1cde2",
+    "category": "deferred_transformation"
+  },
+  {
+    "id": "legacy-0048",
+    "line": 249,
+    "checksum": "16665b23dbd37685b279e424d3eeb5b280ed5d5230de46ae18e083251d304d0e",
+    "category": "deferred_transformation"
+  },
+  {
+    "id": "legacy-0114",
+    "line": 490,
+    "checksum": "6daec9b8bec7799ee2e99a80dbf3316dde9b4d3a3f24ab2de5f80c3e91d197bc",
+    "category": "deferred_transformation"
+  },
+  {
+    "id": "legacy-0115",
+    "line": 491,
+    "checksum": "54035f694bd4cc8b13d11fe3a79064656debb75e8331ce8d72284b8b64f0bd6b",
+    "category": "deferred_transformation"
+  },
+  {
+    "id": "legacy-0116",
+    "line": 492,
+    "checksum": "3db756f0b56353a4b3afcf2380bb3e0af45b8b97b0d2dd61f724ff560298be1f",
+    "category": "deferred_transformation"
+  },
+  {
+    "id": "legacy-0117",
+    "line": 493,
+    "checksum": "afeda2eb6a94e7b115f40cec148cd5b49614f0628226247752bc1806b2c78452",
+    "category": "deferred_transformation"
+  },
+  {
+    "id": "legacy-0143",
+    "line": 573,
+    "checksum": "ef4663f9d0daa8854fa5606464b64ae902ab8118b8ce611715b42538bd8a02a6",
+    "category": "deferred_transformation"
+  },
+  {
+    "id": "legacy-0144",
+    "line": 574,
+    "checksum": "b22258c1d5d294cd06d77f91640e5eb2d6a5bb2102310bf5e372245b6da28381",
+    "category": "deferred_transformation"
+  },
+  {
+    "id": "legacy-0145",
+    "line": 575,
+    "checksum": "112af7fc0c4b9c0045522bda181ef9cde241cdb2bacaf2b47b967582a6863bfe",
+    "category": "deferred_transformation"
+  },
+  {
+    "id": "legacy-0158",
+    "line": 597,
+    "checksum": "6b994a87347abc7b594c4a63f9ed887e202e931e5332695b844b25aa7571b57e",
+    "category": "deferred_transformation"
+  },
+  {
+    "id": "legacy-0169",
+    "line": 623,
+    "checksum": "9ccfe5a245da95523a49e431ee26338ebbeda92531336d6daa910b03c891105c",
+    "category": "deferred_transformation"
+  },
+  {
+    "id": "legacy-0188",
+    "line": 691,
+    "checksum": "b15ec72f407292b8dc8d28db47ff510b8c0fb4b824befe03fc76b8b5dac6effb",
+    "category": "deferred_transformation"
+  }
+]

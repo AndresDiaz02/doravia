@@ -1,6 +1,6 @@
 import { db, tenants } from "@workspace/db";
 import { eq } from "drizzle-orm";
-import { decrypt } from "./encryption.js";
+import { decryptCredential } from "./credential-envelope.js";
 
 export class PlemsiNotConfiguredError extends Error {
   readonly code = "PLEMSI_NOT_CONFIGURED" as const;
@@ -25,7 +25,7 @@ export async function getPlemsiCredentials(tenantId: string): Promise<{ apiKey: 
   if (!row.plemsi_habilitado) throw new PlemsiNotConfiguredError("la empresa no está habilitada para facturación electrónica DIAN");
   if (!row.plemsi_api_key_encrypted) throw new PlemsiNotConfiguredError("falta la API Key de Plemsi — configúrala en Ajustes → Facturación electrónica");
 
-  const apiKey = decrypt(row.plemsi_api_key_encrypted);
+  const apiKey = decryptCredential(row.plemsi_api_key_encrypted);
   const ambiente = row.plemsi_ambiente ?? "pruebas";
   return { apiKey, ambiente };
 }

@@ -1,3 +1,4 @@
+import {decryptCredential,encryptCredential} from "../services/credential-envelope.js";
 import {payrollAccess,createPayrollPeriod} from '../services/payroll/service.js';
 import {validFinancialDate} from '../services/financial-reports.service.js';
 import payrollIntegrityRouter from './payroll-integrity.js';
@@ -101,7 +102,7 @@ router.patch("/alistamiento-plemsi", requireRole(["admin"]), async (req, res) =>
   const { token, ambiente } = req.body as Record<string, unknown>;
   if (ambiente !== undefined && ambiente !== "pruebas" && ambiente !== "produccion") return res.status(400).json({ error: "ambiente debe ser pruebas o produccion." });
   const values: Record<string, unknown> = { tenant_id: req.tenantId, updated_at: new Date() };
-  if (typeof token === "string" && token.trim()) values.api_key_encrypted = encrypt(token.trim());
+  if (typeof token === "string" && token.trim()) values.api_key_encrypted = encryptCredential(token.trim());
   for (const key of ["ambiente", "habilitado", "resolucion_individual", "prefijo_individual", "resolucion_ajuste", "prefijo_ajuste"] as const) {
     if (req.body[key] !== undefined) values[key] = req.body[key];
   }
@@ -123,7 +124,7 @@ router.post("/alistamiento-plemsi/sincronizar-numeraciones", requireRole(["admin
     return res.status(422).json({ error: "Configura token, resolución y prefijos individual/ajuste antes de sincronizar." });
   }
   if (config.ambiente !== "pruebas") return res.status(403).json({ error: "La creación automática de numeraciones solo está habilitada para el entorno de pruebas." });
-  const token = decrypt(config.api_key_encrypted);
+  const token = decryptCredential(config.api_key_encrypted);
   const listado = await listarNumeracionesNomina(token, config.ambiente);
   if (!listado.ok) return res.status(502).json({ error: listado.error ?? "No fue posible consultar numeraciones en Plemsi." });
   const posibles = [listado.respuesta?.data, listado.respuesta?.results, listado.respuesta?.items, listado.respuesta].flatMap((item) => Array.isArray(item) ? item : []);

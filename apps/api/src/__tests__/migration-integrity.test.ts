@@ -1,0 +1,20 @@
+import{beforeEach,afterEach,it,expect,vi}from'vitest';
+import{encrypt,decrypt,decryptEncrypted,encryptWithKey}from'../services/encryption.js';
+import{credentialFormat,decryptCredential,encryptCredential,transitionCredential,rotateCredential}from'../services/credential-envelope.js';
+import{canonicalCheck}from'../../../../packages/db/src/migrations/schema-evidence.js';
+beforeEach(()=>vi.stubEnv('ENCRYPTION_KEY',Buffer.alloc(32,42).toString('base64')));afterEach(()=>vi.unstubAllEnvs());
+it.each([null,undefined,''])('missing credential is not plaintext (%s)',v=>expect(credentialFormat(v)).toBe('missing'));
+it.each(['bad:ambiguous','ab:cd:ef',' {"key":"x"}','key\nsecret','0'.repeat(24)+':'+ '0'.repeat(32)+':f','00:00:00:00'])('ambiguous input is refused',v=>{expect(credentialFormat(v)).toBe('ambiguous');expect(()=>transitionCredential(v,true)).toThrow();});
+it('general legacy decrypt contract survives but credential boundary blocks it',()=>{expect(decrypt('legacy-fixture')).toBe('legacy-fixture');expect(()=>decryptCredential('legacy-fixture')).toThrow('CREDENTIAL_TRANSITION_REVIEW_REQUIRED');});
+it('explicit plaintext review is required',()=>{expect(()=>transitionCredential('synthetic-secret')).toThrow();const value=transitionCredential('synthetic-secret',true);expect(decryptCredential(value)).toBe('synthetic-secret');});
+it('authenticated ciphertext is not encrypted twice',()=>{const value=encryptCredential('synthetic-secret');expect(transitionCredential(value,true)).toBe(value);expect(()=>encryptCredential(value)).toThrow();});
+it('tampered tag is rejected without disclosing source',()=>{const c=encrypt('synthetic-secret').split(':');c[1]=(c[1][0]==='0'?'1':'0')+c[1].slice(1);expect(()=>decryptCredential(c.join(':'))).toThrow('CREDENTIAL_AUTHENTICATION_FAILED');});
+it('wrong key is blocked rather than re-encrypting unreadable data',()=>{const c=encryptWithKey('synthetic-secret',Buffer.alloc(32,12));expect(()=>transitionCredential(c,true)).toThrow('CREDENTIAL_AUTHENTICATION_FAILED');});
+it('rotation uses explicit old key and current master without mutating environment',()=>{const c=encryptWithKey('synthetic-secret',Buffer.alloc(32,12));const next=rotateCredential(c,Buffer.alloc(32,12));expect(decryptCredential(next)).toBe('synthetic-secret');expect(()=>rotateCredential(c,Buffer.alloc(32,13))).toThrow();});
+it('noncanonical key is refused without including its value',()=>{vi.stubEnv('ENCRYPTION_KEY','invalid-synthetic-key');expect(()=>encryptCredential('synthetic-secret')).toThrow('ENCRYPTION_KEY_INVALID');});
+it('size is bounded before crypto',()=>expect(()=>encryptCredential('x'.repeat(16385))).toThrow());
+it('check canonicalization never removes numeric casts or predicates',()=>expect(canonicalCheck('CHECK(amount::numeric > 0)')).toBe('CHECK(amount::numeric > 0)'));
+it('general encrypted empty payload remains compatible but is not a credential',()=>{const c=encrypt('');expect(decrypt(c)).toBe('');expect(()=>decryptCredential(c)).toThrow();});
+it('maximum credential byte budget roundtrips including envelope overhead',()=>{const value='x'.repeat(8192);expect(decryptCredential(encryptCredential(value))).toBe(value);expect(()=>encryptCredential('é'.repeat(4097))).toThrow();});
+
+it('structured provider credentials require an authenticated envelope',()=>{const payload=JSON.stringify({api_key:'synthetic-only-key'});expect(()=>decryptEncrypted(payload)).toThrow();expect(decryptEncrypted(encrypt(payload))).toBe(payload);});

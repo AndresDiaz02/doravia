@@ -3,7 +3,7 @@ import { db, configuracion_pagos_tenant, pagos_cotizacion, cotizaciones } from "
 import { eq, and } from "drizzle-orm";
 import { authenticate } from "../middleware/auth.js";
 import { requireRole } from "../middleware/require-plan-feature.js";
-import { encrypt, decrypt } from "../services/encryption.js";
+import { encrypt, decryptEncrypted } from "../services/encryption.js";
 import { getTenantPagosConfig, PagosNotConfiguredError } from "../services/pagos/index.js";
 import { verificarFirmaBold } from "../services/pagos/providers/bold.js";
 import type { BoldCredenciales, EstadoPago } from "../services/pagos/types.js";
@@ -25,8 +25,8 @@ router.get("/configuracion", authenticate, requireRole(["admin"]), async (req, r
   // Devolver solo los últimos 4 caracteres de la clave — nunca el texto completo
   let cred_preview: string | null = null;
   try {
-    const raw = decrypt(config.credenciales_encriptadas);
-    cred_preview = `****${raw.slice(-4)}`;
+    const raw = decryptEncrypted(config.credenciales_encriptadas);
+    cred_preview = "configurada";
   } catch {
     // credencial inválida — igual devolvemos el estado
   }
@@ -133,7 +133,7 @@ router.post("/bold/webhook", async (req, res) => {
     let eventSecret: string | undefined;
     try {
       const config = await getTenantPagosConfig(pago.tenant_id);
-      const raw = decrypt(config.credenciales.raw);
+      const raw = decryptEncrypted(config.credenciales.raw);
       const creds = JSON.parse(raw) as BoldCredenciales;
       eventSecret = creds.event_secret;
     } catch {

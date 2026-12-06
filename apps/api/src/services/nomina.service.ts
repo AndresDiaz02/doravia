@@ -1,3 +1,4 @@
+import {decryptCredential} from "./credential-envelope.js";
 import {allowLegacyFiscalFixture} from './fiscal/safety.js';
 import * as Sentry from "@sentry/node";
 import {
@@ -232,7 +233,7 @@ async function enviarNominaAPlemsi(
 
   const { inicio, fin } = periodoRangoFechas(periodo);
   const resultado = await emitirNominaIndividual({
-    apiKey: decrypt(config.api_key_encrypted),
+    apiKey: decryptCredential(config.api_key_encrypted),
     ambiente: config.ambiente,
     numeracion: {
       resolucion: config.resolucion_individual,

@@ -1,0 +1,4 @@
+import{test}from'node:test';import assert from'node:assert/strict';import{validateSyntheticCommand}from'./run-db-command.mjs';
+for(const url of['postgres://x:y@prod.invalid/doravia_test_x','postgres://x:y@localhost/doravia_test_x','postgres://x:y@127.0.0.1/real','postgres://x:y@127.0.0.1/doravia_test_x?sslmode=disable'])test('refuses non-exclusive URL '+new URL(url).hostname,()=>assert.throws(()=>validateSyntheticCommand(url,{DORAVIA_QA_ALLOW_SCHEMA_RESET:'true'})));
+test('requires explicit synthetic reset approval',()=>assert.throws(()=>validateSyntheticCommand('postgres://x:y@127.0.0.1/doravia_test_x',{})));
+test('accepts loopback synthetic fixture with approval',()=>assert.equal(validateSyntheticCommand('postgres://x:y@127.0.0.1/doravia_test_x',{DORAVIA_QA_ALLOW_SCHEMA_RESET:'true'}).pathname,'/doravia_test_x'));

@@ -1,0 +1,10 @@
+/** Strict credential boundary around the inherited AES-256-GCM storage format.
+ * General decrypt() keeps its documented non-credential legacy contract; credentials never use that fallback. */
+import{encrypt,decryptEncrypted,decryptWithKey}from'./encryption.js';
+export type CredentialFormat='missing'|'gcm_v1'|'plaintext_candidate'|'ambiguous';
+export function credentialFormat(value:unknown):CredentialFormat{if(value===null||value===undefined||value==='')return'missing';if(typeof value!=='string'||value.length>16442||/[\x00-\x1f]/.test(value))return'ambiguous';if(/^[a-fA-F0-9]{24}:[a-fA-F0-9]{32}:(?:[a-fA-F0-9]{2})+$/.test(value))return'gcm_v1';if(value.includes(':')||/^[\[{]/.test(value)||value.trim()!==value)return'ambiguous';return'plaintext_candidate';}
+export function decryptCredential(value:string){if(credentialFormat(value)!=='gcm_v1')throw Error('CREDENTIAL_TRANSITION_REVIEW_REQUIRED');try{const result=decryptEncrypted(value);if(!result||Buffer.byteLength(result,'utf8')>8192||credentialFormat(result)!=='plaintext_candidate')throw Error();return result;}catch{throw Error('CREDENTIAL_AUTHENTICATION_FAILED');}}
+export function encryptCredential(value:string){if(credentialFormat(value)!=='plaintext_candidate'||Buffer.byteLength(value,'utf8')>8192)throw Error('CREDENTIAL_INPUT_REVIEW_REQUIRED');return encrypt(value);}
+/** Explicit transition only: an authenticated envelope is preserved byte-for-byte. */
+export function transitionCredential(value:string,approvedPlaintext=false){const format=credentialFormat(value);if(format==='gcm_v1'){decryptCredential(value);return value;}if(format==='plaintext_candidate'&&approvedPlaintext)return encryptCredential(value);throw Error('CREDENTIAL_TRANSITION_REVIEW_REQUIRED');}
+export function rotateCredential(value:string,previousKey:Buffer){if(credentialFormat(value)!=='gcm_v1')throw Error('CREDENTIAL_TRANSITION_REVIEW_REQUIRED');let plain:string;try{plain=decryptWithKey(value,previousKey);}catch{throw Error('CREDENTIAL_AUTHENTICATION_FAILED');}if(credentialFormat(plain)!=='plaintext_candidate')throw Error('CREDENTIAL_INPUT_REVIEW_REQUIRED');return encryptCredential(plain);}

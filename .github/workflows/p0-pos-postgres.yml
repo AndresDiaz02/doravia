@@ -26,6 +26,8 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     env:
+      DORAVIA_QA_ALLOW_SCHEMA_RESET: "true"
+      DORAVIA_QA_ALLOW_CONTAINER_SERVER: "true"
       DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/doravia_test_p0
     steps:
       - uses: actions/checkout@v4

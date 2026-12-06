@@ -8,3 +8,9 @@ Restricciones permanentes: sin push, PR, merge hacia main, despliegue, producci�
 
 ## OPS001 — evidencia y custodia
 Verificar SHA de base en DELIVERY y hashes de14 bundles previos antes/después. Conservar bundle completo nuevo y clon independiente con fsck --full y comparación de fuentes. ZIP con evidencias/logs fallidos, hashes y bundles, sin clave AES privada ni tokens de sesión de navegador. Original ZIP COM002 permanece no recuperado; no sustituir esa afirmación por su contenido recuperado. Estimar espacio antes de ZIP/builds/PG y detener operación afectada si falta; originales y logs siempre persistentes. RPO/RTO locales no son compromisos externos.
+
+
+## OPS002 — entrega
+Verificar15 bundles históricos contra DELIVERY, fuentes de pruebas y contratos de backup intactos. Guardar definición/checksums, matriz de268 sentencias y evidencia completa de bootstrap, adopción, concurrencia, SIGKILL y restore seguido de migración. SHA final, bundle completo, clon independiente/fsck, ZIP con15 anteriores y nuevo, SHA256 externo. Excluir claves de backup y sesiones; preservar intentos fallidos/intermedios sin presentarlos como evidencia de la definición final. No declarar recuperado el original ZIP COM002.
+
+Recuperación OPS0026 diciembre2026: verificar evidencia persistente antes de repetir validaciones. /dev/shm puede perder runtime/PG/dependencias sin perder fuentes o logs. Si las suites ya completaron y sus resultados completos se preservan, documentar sus fechas reales; no presentar la inspección posterior como una nueva ejecución. No recrear ni sobrescribir implementación para rehacer un paquete.

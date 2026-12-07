@@ -214,6 +214,11 @@ router.post("/", async (req, res) => {
       return res.status(400).json({ error: "Campos requeridos: tipo_persona, tipo_documento, numero_documento, nombre." });
     }
 
+    // Technical storage bound, not a tax-format or eligibility rule.
+    if (!["string", "number"].includes(typeof numero_documento) || String(numero_documento).length > 20) {
+      return res.status(400).json({ error: "El número de documento admite hasta 20 caracteres." });
+    }
+
     const [nuevo] = await db
       .insert(clientes)
       .values({

@@ -22,3 +22,8 @@ Extensiones normativas candidatas deben convivir con NOM001-v1 y conservar snaps
 ## NOM003
 
 NOM003: correcciones por nueva revisión cifrada con CAS de revisión/hash/run y motivo. Nunca sobrescribir políticas, novedades, acumulados, detalles aprobados o snapshots. Una corrección no recalcula automáticamente. Override de política solo candidato sintético en la nueva definición; el vínculo a la política original y snapshot permanece trazable.
+
+
+## QA001A — preparación comercial local
+
+QA001A: correcciones limitadas a defectos reproducibles de catálogo y etiquetas POS. No modificar precios, planes, políticas o bloqueos para completar un recorrido. Conservar fuente COM002, lockfile y checksums. Un endpoint/pantalla no acredita ciclo completo; documentar tramo dinámico frente a inventario estático.

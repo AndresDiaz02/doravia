@@ -28,6 +28,7 @@ export function Clientes() {
   const { isContador } = useAuth();
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
   const [exportando, setExportando] = useState(false);
@@ -55,10 +56,17 @@ export function Clientes() {
   }
 
   useEffect(() => {
-    void apiFetchPaged<Cliente>("/api/clientes", 1, 200)
-      .then((r) => setClientes(r.data))
-      .finally(() => setLoading(false));
-  }, []);
+    let current = true;
+    setLoading(true);
+    setLoadError(null);
+    const timer = window.setTimeout(() => {
+      void apiFetch<{ data: Cliente[] }>("/api/clientes?limit=200&q=" + encodeURIComponent(search.trim()))
+        .then((r) => { if (current) setClientes(r.data); })
+        .catch(() => { if (current) { setClientes([]); setLoadError("No se pudieron cargar los clientes. Reintenta la búsqueda o recarga la página."); } })
+        .finally(() => { if (current) setLoading(false); });
+    }, 250);
+    return () => { current = false; window.clearTimeout(timer); };
+  }, [search]);
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
@@ -127,12 +135,14 @@ export function Clientes() {
 
   const filtrados = clientes.filter(
     (c) =>
-      c.nombre.toLowerCase().includes(search.toLowerCase()) ||
-      c.numero_documento.includes(search),
+      c.nombre.toLowerCase().includes(search.trim().toLowerCase()) ||
+      c.numero_documento.includes(search.trim()),
   );
 
   return (
     <div className="flex-1 space-y-6 p-4 sm:p-6">
+      {loadError && <p role="alert" className="rounded border border-red-300 p-3 text-sm text-red-700">{loadError}</p>}
+      <p className="text-xs text-gray-500">Se muestran hasta 200 coincidencias. Refina la búsqueda para encontrar otros clientes.</p>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="mb-1 text-xs font-semibold uppercase tracking-[0.14em] text-action">Relacion comercial</p>
@@ -189,6 +199,8 @@ export function Clientes() {
         <Input
           placeholder="Buscar por nombre o documento..."
           className="pl-9"
+          aria-label="Buscar clientes"
+          maxLength={100}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -274,6 +286,7 @@ export function Clientes() {
               <Label htmlFor="num_doc">Número de documento</Label>
               <Input
                 id="num_doc"
+                maxLength={20}
                 required
                 value={form.numero_documento}
                 onChange={(e) => set("numero_documento", e.target.value)}

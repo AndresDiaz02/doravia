@@ -27,3 +27,8 @@ Comparar bases históricas completas antes/después y tras restauración; declar
 ## NOM003
 
 NOM003: corpus independiente de aritmética racional, cambios de vigencia, NULL, incapacidades, vacaciones y recargos; conservar 1578 pruebas previas y sus archivos byte a byte. Probar CAS, idempotencia, rollback, reversión de pagos simulados y journals, quincenas y privacidad. Conservar fallos iniciales de migración/fixture/selectores/contratos y su corrección; navegador contra API local real con toda red externa bloqueada.
+
+
+## QA001A — preparación comercial local
+
+QA001A: preservar899 unitarias+731PG+21contratos Node de NOM003; añadir14 regresionesPG sin editar fuentes heredadas. Construir primero y después navegar: reconstruir dist mientras un navegador carga chunks puede provocar fallos de harness; conservar logs y repetir la evidencia afectada. Esperar contenido después de estados Cargando; capturas tempranas son evidencia de carga, no recorridos terminados. Diferenciar formularios navegador de operaciones API, devoluciones monetarias/físicas/fiscales y registros seed frente a signup bloqueado. No certificar WCAG ni todas las combinaciones de rol/plan a partir de heurísticas.

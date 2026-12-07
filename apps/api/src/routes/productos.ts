@@ -1,6 +1,6 @@
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
 import { db, productos, TARIFAS_IVA, TIPOS_PRODUCTO } from "@workspace/db";
-import { eq, and } from "drizzle-orm";
+import { eq, and, or, ilike } from "drizzle-orm";
 import multer from "multer";
 import * as XLSX from "xlsx";
 import { ArchivoImportacionInvalido, leerFilasImportacion } from "../lib/spreadsheet-import.js";
@@ -8,6 +8,20 @@ import { ArchivoImportacionInvalido, leerFilasImportacion } from "../lib/spreads
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
 
 const router = Router();
+// Express4 does not forward rejected async handlers to its error middleware.
+// Keep the operational fatal-error controls; handle expected request failures here.
+const asyncRoute = (handler: RequestHandler): RequestHandler => (req, res, next) => {
+  void Promise.resolve().then(() => handler(req, res, next)).catch(next);
+};
+function storageBoundError(body: Record<string, unknown>): string | null {
+  const limits: Record<string, number> = { codigo: 50, nombre: 300, descripcion: 500, categoria: 100, imagen_url: 500, codigo_barras: 50 };
+  for (const [field, maximum] of Object.entries(limits)) {
+    const value = body[field];
+    if (value !== undefined && value !== null && String(value).length > maximum) return `${field} admite hasta ${maximum} caracteres.`;
+  }
+  return null;
+}
+
 
 // GET /api/productos/plantilla — descarga plantilla CSV (debe ir ANTES de /:id)
 router.get("/plantilla", (_req, res) => {
@@ -23,24 +37,32 @@ router.get("/plantilla", (_req, res) => {
 });
 
 // GET /api/productos?page=1&limit=100
-router.get("/", async (req, res) => {
-  const page = Math.max(1, Number(req.query.page ?? 1));
-  const limit = Math.min(200, Math.max(1, Number(req.query.limit ?? 100)));
+router.get("/", asyncRoute(async (req, res) => {
+  const page = Number(req.query.page ?? 1);
+  const requestedLimit = Number(req.query.limit ?? 100);
+  if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(requestedLimit) || requestedLimit < 1) {
+    return res.status(400).json({ error: "La página y el límite deben ser enteros positivos." });
+  }
+  const limit = Math.min(200, requestedLimit);
   const offset = (page - 1) * limit;
+  if (!Number.isSafeInteger(offset)) return res.status(400).json({ error: "Página fuera de rango." });
+  const q = String(req.query.q ?? "").trim().slice(0, 100);
+  const conditions = [eq(productos.tenant_id, req.tenantId), eq(productos.activo, true)];
+  if (q) conditions.push(or(ilike(productos.nombre, `%${q}%`), ilike(productos.codigo, `%${q}%`))!);
 
   const rows = await db
     .select()
     .from(productos)
-    .where(and(eq(productos.tenant_id, req.tenantId), eq(productos.activo, true)))
+    .where(and(...conditions))
     .orderBy(productos.nombre)
     .limit(limit)
     .offset(offset);
 
   res.json({ data: rows, page, limit });
-});
+}));
 
 // GET /api/productos/:id
-router.get("/:id", async (req, res) => {
+router.get("/:id", asyncRoute(async (req, res) => {
   const [producto] = await db
     .select()
     .from(productos)
@@ -49,10 +71,12 @@ router.get("/:id", async (req, res) => {
 
   if (!producto) return res.status(404).json({ error: "Producto no encontrado." });
   res.json(producto);
-});
+}));
 
 // POST /api/productos
-router.post("/", async (req, res) => {
+router.post("/", asyncRoute(async (req, res) => {
+  const lengthError = storageBoundError(req.body);
+  if (lengthError) return res.status(400).json({ error: lengthError });
   const { codigo, nombre, descripcion, categoria, imagen_url, tipo, precio_base, iva_pct, impoconsumo_pct, codigo_barras } = req.body;
 
   if (!codigo || !nombre || !tipo || precio_base == null) {
@@ -103,10 +127,12 @@ router.post("/", async (req, res) => {
     .returning();
 
   res.status(201).json(nuevo);
-});
+}));
 
 // PATCH /api/productos/:id
-router.patch("/:id", async (req, res) => {
+router.patch("/:id", asyncRoute(async (req, res) => {
+  const lengthError = storageBoundError(req.body);
+  if (lengthError) return res.status(400).json({ error: lengthError });
   const [producto] = await db
     .select()
     .from(productos)
@@ -142,10 +168,10 @@ router.patch("/:id", async (req, res) => {
     .returning();
 
   res.json(actualizado);
-});
+}));
 
 // POST /api/productos/importar — importa desde Excel o CSV
-router.post("/importar", upload.single("archivo"), async (req, res) => {
+router.post("/importar", upload.single("archivo"), asyncRoute(async (req, res) => {
   if (!req.file) return res.status(400).json({ error: "Se requiere un archivo Excel o CSV." });
 
   let rows: Record<string, unknown>[];
@@ -228,7 +254,7 @@ router.post("/importar", upload.single("archivo"), async (req, res) => {
   }
 
   res.json({ creados, actualizados, errores, total: filas.length });
-});
+}));
 
 export default router;
 

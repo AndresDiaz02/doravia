@@ -171,7 +171,7 @@ router.get("/tendencia-12", async (req, res) => {
       FROM facturas
       WHERE tenant_id = ${req.tenantId}
         AND estado NOT IN ('borrador', 'anulada', 'rechazada')
-        AND fecha_emision >= ${inicio}
+        AND fecha_emision >= ${inicio.toISOString()}
       GROUP BY anio, mes
       ORDER BY anio, mes
     `);

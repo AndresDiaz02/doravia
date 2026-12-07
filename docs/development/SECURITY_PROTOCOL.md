@@ -22,3 +22,8 @@ PDF, exportaciones, resúmenes, configuración y conciliación salarial exigen a
 ## NOM003
 
 NOM003: bloquear vistas/exportaciones legadas de períodos corregidos. Autorización salarial vigente también para previews, reversión, borradores PILA y candidatos de cifrado. Maestros salariales numéricos NO están cifrados por snapshots; transición deshabilitada y sin reescritura. Errores de rutas/servicio legado no deben transportar SQL, params, salarios o identificaciones a logs/Sentry.
+
+
+## QA001A — preparación comercial local
+
+QA001A: navegador y API de QA deben bloquear HTTP externo antes de conexión; construir POS con VITE_API_URL loopback explícita porque vacío utiliza fallback Render. Sesiones sintéticas fuera de ZIP; no guardar tokens en capturas/logs. Mantener denegación404 en contexto ajeno y cambio de empresa legítimo mediante autorización del servidor. Express4 requiere propagar rechazos async por router: no desactivar controles fatales para ocultarlos.

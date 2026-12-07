@@ -24,3 +24,8 @@ Conservar17 bundles previos, fuentes y evidencias; nuevo bundle y ZIP con hash e
 ## NOM003
 
 NOM003: preservar los18 bundles originales con SHA256, ZIP con19 bundles incluido el nuevo, evidencias sintéticas y manifests. El ZIP original COM002 no se declara recuperado. Datos maestros heredados y capacidades parciales deben identificarse; GO técnico local no acredita nómina integral legal ni aprobación fiscal/comercial/productiva.
+
+
+## QA001A — preparación comercial local
+
+QA001A: conservar19 bundles previos, verificar SHA256, entregar bundle completo nuevo, clon independiente y fsck; ZIP incluye20 bundles en total y SHA256 externo. No declarar recuperado ZIP originalCOM002. Registrar también reinstalación de dependencias volátiles, capacidad/readiness y caches reproducibles eliminadas, sin eliminar originales/evidencias. DELIVERY final usa hash del commit, nunca inventar resultados o self-hash del ZIP.

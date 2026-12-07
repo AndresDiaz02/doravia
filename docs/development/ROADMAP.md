@@ -29,3 +29,8 @@ Ruta candidata versionada para períodos mensuales/quincenales y días parciales
 ## NOM003
 
 NOM003: implementadas políticas aritméticas candidatas de ausencia, recargo combinado, retención sobre base depurada y recuperación versionada de liquidaciones/pagos simulados. Conciliación conserva importes registrados; PILA y neto definitivo no se infieren. Pendientes: motor integral IBC/licencias/casos especiales, transición pensional individual, solidaridad>=16SMLMV, depuración retención/procedimiento2, calendario/aperturas y retiro integral, fiscalización de fuente V3/FE002, protección maestros numéricos, IAM/rotación/retención, UX de configuración/mapeo y revisión especializada laboral/contable. QA001 debe utilizar checklist NOM003; no declarar cierre integral por pruebas aprobadas.
+
+
+## QA001A — preparación comercial local
+
+QA001A local: catálogo búsqueda>200, errores físicos de longitud y manejo async productos corregidos; etiquetas loginPOS asociadas. Tramos navegador/API documentados; comercialización y producción NO-GO. Pendientes: selectores documentos>200, avisos privacidadWompi/ejemplo ilimitado, semántica/foco de diálogos, revisión de handlers async restantes, compras/CXP/conciliación completas, fiscal/Bold/infra externa, calidad/costos/privacidad IA. Nómina lanzamiento posterior con revisión especializada; no ejecutar NOM004 ni FE002. QA001 final y autorización de staging/producción son fases posteriores; ninguna se declara completada por QA001A.

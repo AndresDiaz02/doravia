@@ -1,0 +1,3 @@
+import fs from'node:fs';import{db,closeDatabase}from'@workspace/db';import{sql}from'drizzle-orm';import{processAI}from'../src/services/ai/worker.js';
+const u=new URL(process.env.DATABASE_URL!);if(u.hostname!=='127.0.0.1'||u.pathname!=='/doravia_test_qa001a_browser')throw Error('EXCLUSIVE_QA_DB_REQUIRED');const session=JSON.parse(fs.readFileSync('/dev/shm/qa001a-session.json','utf8'));let stop=false;process.on('SIGTERM',()=>stop=true);
+try{while(!stop){const rows=await db.execute(sql`SELECT id FROM ai001_operations WHERE tenant_id=${session.tenants.ai.id}::uuid AND provider='simulated' AND state='reserved' LIMIT 5`);for(const row of rows)await processAI(session.tenants.ai.id,String(row.id));await new Promise(r=>setTimeout(r,250));}}finally{await closeDatabase();}

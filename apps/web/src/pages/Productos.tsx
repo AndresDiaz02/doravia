@@ -41,6 +41,7 @@ export function Productos() {
   const { isContador } = useAuth();
   const [productos, setProductos] = useState<Producto[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Producto | null>(null);
   const [form, setForm] = useState(emptyForm);
@@ -56,10 +57,17 @@ export function Productos() {
   }
 
   useEffect(() => {
-    void apiFetch<{ data: Producto[] }>("/api/productos?limit=200")
-      .then((r) => setProductos(r.data))
-      .finally(() => setLoading(false));
-  }, []);
+    let current = true;
+    setLoading(true);
+    setLoadError(null);
+    const timer = window.setTimeout(() => {
+      void apiFetch<{ data: Producto[] }>("/api/productos?limit=200&q=" + encodeURIComponent(busqueda.trim()))
+        .then((r) => { if (current) setProductos(r.data); })
+        .catch(() => { if (current) { setProductos([]); setLoadError("No se pudieron cargar los productos. Reintenta la búsqueda o recarga la página."); } })
+        .finally(() => { if (current) setLoading(false); });
+    }, 250);
+    return () => { current = false; window.clearTimeout(timer); };
+  }, [busqueda]);
 
   function openNew() {
     setEditing(null);
@@ -173,6 +181,8 @@ export function Productos() {
 
   return (
     <div className="flex-1 space-y-6 p-4 sm:p-6">
+      {loadError && <p role="alert" className="rounded border border-red-300 p-3 text-sm text-red-700">{loadError}</p>}
+      <p className="text-xs text-gray-500">Se muestran hasta 200 coincidencias. Refina la búsqueda para encontrar otros productos.</p>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="mb-1 text-xs font-semibold uppercase tracking-[0.14em] text-action">Catalogo</p>
@@ -183,6 +193,8 @@ export function Productos() {
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-gray-400 pointer-events-none" />
             <input
               type="text"
+              aria-label="Buscar productos"
+              maxLength={100}
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
               placeholder="Buscar…"
@@ -250,7 +262,7 @@ export function Productos() {
             </thead>
             <tbody className="divide-y divide-gray-100">
               {productos.filter((p) => {
-                const q = busqueda.toLowerCase();
+                const q = busqueda.trim().toLowerCase();
                 return !q || p.nombre.toLowerCase().includes(q) || p.codigo.toLowerCase().includes(q);
               }).map((p) => (
                 <tr key={p.id} className={`hover:bg-gray-50 ${!p.activo ? "opacity-50" : ""}`}>
@@ -304,6 +316,7 @@ export function Productos() {
               <Label htmlFor="cod_p">Código *</Label>
               <Input
                 id="cod_p"
+                maxLength={50}
                 required
                 disabled={!!editing}
                 value={form.codigo}
@@ -328,6 +341,7 @@ export function Productos() {
             <Label htmlFor="nom_p">Nombre *</Label>
             <Input
               id="nom_p"
+                maxLength={300}
               required
               value={form.nombre}
               onChange={(e) => set("nombre", e.target.value)}
@@ -338,6 +352,7 @@ export function Productos() {
             <Label htmlFor="desc_p">Descripción</Label>
             <Input
               id="desc_p"
+                maxLength={500}
                 value={form.descripcion}
               onChange={(e) => set("descripcion", e.target.value)}
             />
@@ -348,6 +363,7 @@ export function Productos() {
               <Label htmlFor="cat_p">Categoría</Label>
               <Input
                 id="cat_p"
+                maxLength={100}
                 placeholder="Ej. Bebidas, Aseo, Servicios"
                 value={form.categoria}
                 onChange={(e) => set("categoria", e.target.value)}
@@ -357,6 +373,7 @@ export function Productos() {
               <Label htmlFor="img_p">URL de imagen</Label>
               <Input
                 id="img_p"
+                maxLength={500}
                 type="url"
                 placeholder="https://..."
                 value={form.imagen_url}

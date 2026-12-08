@@ -1,3 +1,4 @@
+import {RemoteRecordSelect} from '../components/RemoteRecordSelect';
 import {startFinancialIntent} from "../lib/api";
 ﻿import { useEffect, useRef, useState } from "react";
 import { apiFetch, apiFetchPaged, cop, fecha, descargarExcel } from "../lib/api";
@@ -182,8 +183,11 @@ export default function Gastos() {
     }
   }
 
+  const savingIntent=useRef(false);
   async function guardar() {
+    if(savingIntent.current)return;
     if (!form.descripcion || !form.monto || !form.fecha) return;
+    savingIntent.current=true;
     setGuardando(true);
     try {
       await apiFetch("/api/gastos", {
@@ -206,6 +210,7 @@ export default function Gastos() {
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Error al crear el gasto.");
     } finally {
+      savingIntent.current=false;
       setGuardando(false);
     }
   }
@@ -407,15 +412,7 @@ export default function Gastos() {
           )}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label>Proveedor</Label>
-              <select
-                value={form.proveedor_id}
-                onChange={(e) => setForm({ ...form, proveedor_id: e.target.value })}
-                className="w-full mt-1 rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-action"
-              >
-                <option value="">Sin proveedor</option>
-                {proveedores.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-              </select>
+              <RemoteRecordSelect label="Proveedor del gasto" endpoint="/api/gastos/proveedores" value={form.proveedor_id} initialOptions={proveedores} onChange={id=>setForm({...form,proveedor_id:id})}/>
             </div>
             <div>
               <Label>Categoría *</Label>

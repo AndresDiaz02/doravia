@@ -1,4 +1,6 @@
-import { Router } from "express";
+import {allowLegacyFiscalFixture} from '../services/fiscal/safety.js';
+import {publicErrorMessage} from '../lib/safe-router.js';
+import { Router } from "../lib/safe-router.js";
 import { db, tenants } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import multer from "multer";
@@ -95,11 +97,12 @@ router.post("/plemsi-test", requireNotContador, async (req, res) => {
       plemsiCreds = await getPlemsiCredentials(req.tenantId);
     } catch (err) {
       if (err instanceof PlemsiNotConfiguredError) {
-        return res.status(400).json({ error: err.message, code: err.code });
+        return res.status(400).json({ error: publicErrorMessage(err, "No se pudo completar la operación."), code: err.code });
       }
       throw err;
     }
 
+  if(!await allowLegacyFiscalFixture(req.tenantId))return res.status(409).json({error:'Contrato del proveedor pendiente de validación. No se realizó una consulta externa.',code:'FE002_PROVIDER_CONTRACT_REQUIRED'});
     const folios = await obtenerFoliosRestantes(plemsiCreds.apiKey, undefined, plemsiCreds.ambiente);
     return res.json({ ok: folios !== null, folios_restantes: folios });
   } catch (err) {

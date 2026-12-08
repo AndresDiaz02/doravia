@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import {publicErrorMessage} from '../lib/safe-router.js';
+import { Router } from "../lib/safe-router.js";
 import { db } from '@workspace/db';
 import { sql } from 'drizzle-orm';
 import { openValuation, executeValuation } from '../services/valuation.service.js';
@@ -12,7 +13,7 @@ router.post('/apertura', financialProtocol, async (req, res) => {
         return res.status(201).json(await openValuation(req.tenantId, req.body, req.header('Idempotency-Key')!));
     }
     catch (err) {
-        return res.status(409).json({ error: err instanceof Error ? err.message : 'Revisión de apertura requerida' });
+        return res.status(409).json({ error: publicErrorMessage(err, 'Revisión de apertura requerida') });
     }
 });
 router.post('/operacion', financialProtocol, async (req, res) => {
@@ -22,7 +23,7 @@ router.post('/operacion', financialProtocol, async (req, res) => {
         return res.status(201).json(await executeValuation(req.tenantId, req.body, req.header('Idempotency-Key')!));
     }
     catch (err) {
-        return res.status(409).json({ error: err instanceof Error ? err.message : 'Revisión de política requerida' });
+        return res.status(409).json({ error: publicErrorMessage(err, 'Revisión de política requerida') });
     }
 });
 export default router;

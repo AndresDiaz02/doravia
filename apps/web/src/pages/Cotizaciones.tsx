@@ -1,4 +1,5 @@
-﻿import { useEffect, useState } from "react";
+import {RemoteRecordSelect} from '../components/RemoteRecordSelect';
+﻿import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { apiFetch, apiFetchPaged, cop, fecha, descargarExcel } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -112,20 +113,17 @@ export default function Cotizaciones() {
     setItems((prev) => prev.map((it, i) => (i === idx ? { ...it, ...campo } : it)));
   }
 
-  function selectProducto(idx: number, productoId: string) {
-    const prod = productos.find((p) => p.id === productoId);
-    if (prod) {
-      setItem(idx, { producto_id: prod.id, descripcion: prod.nombre, precio_unitario: prod.precio_venta ?? 0 });
-    }
-  }
 
   const totalEstimado = items.reduce((s, i) => {
     const sub = i.cantidad * i.precio_unitario * (1 - i.descuento_pct / 100);
     return s + sub + sub * (i.iva_pct / 100);
   }, 0);
 
+  const savingIntent=useRef(false);
   async function guardar() {
+    if(savingIntent.current)return;
     if (!form.cliente_id || items.some((i) => !i.descripcion || !i.cantidad)) return;
+    savingIntent.current=true;
     setGuardando(true);
     try {
       await apiFetch("/api/cotizaciones", {
@@ -150,6 +148,7 @@ export default function Cotizaciones() {
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Error al crear la cotización.");
     } finally {
+      savingIntent.current=false;
       setGuardando(false);
     }
   }
@@ -307,7 +306,7 @@ export default function Cotizaciones() {
                                   → Convertir a factura
                                 </button>
                               ) : (
-                                <span className="text-xs text-gray-300 flex items-center gap-0.5 ml-1" title="Requiere plan Raíz">
+                                <span className="text-xs text-gray-300 flex items-center gap-0.5 ml-1" title="Requiere una prestación incluida en tu plan">
                                   <Lock className="w-3 h-3" /> Convertir
                                 </span>
                               )}
@@ -349,15 +348,7 @@ export default function Cotizaciones() {
       <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} title="Nueva cotización">
         <div className="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
           <div>
-            <Label>Cliente *</Label>
-            <select
-              value={form.cliente_id}
-              onChange={(e) => setForm({ ...form, cliente_id: e.target.value })}
-              className="w-full mt-1 rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-action"
-            >
-              <option value="">Selecciona cliente</option>
-              {clientes.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
-            </select>
+            <RemoteRecordSelect label="Cliente de la cotización" endpoint="/api/clientes" value={form.cliente_id} required initialOptions={clientes} onChange={id=>setForm({...form,cliente_id:id})}/>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -377,7 +368,7 @@ export default function Cotizaciones() {
               rows={2}
               value={form.descripcion_plan}
               onChange={(e) => setForm({ ...form, descripcion_plan: e.target.value })}
-              placeholder="Ej: Plan ERP Raíz — 3 usuarios, facturación ilimitada, inventario, contabilidad y cotizaciones"
+              placeholder="Ej: Doravia Órbita Plus — alcance y límites según el catálogo y las condiciones contratadas"
               className="w-full mt-1 rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-action resize-none"
             />
           </div>
@@ -418,20 +409,13 @@ export default function Cotizaciones() {
               {items.map((item, idx) => (
                 <div key={idx} className="grid grid-cols-12 gap-1.5 items-center">
                   <div className="col-span-4">
-                    <select
-                      value={item.producto_id ?? ""}
-                      onChange={(e) => e.target.value ? selectProducto(idx, e.target.value) : setItem(idx, { producto_id: undefined })}
-                      className="w-full rounded border border-gray-300 px-2 py-1.5 text-xs"
-                    >
-                      <option value="">Texto libre</option>
-                      {productos.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-                    </select>
+                    <RemoteRecordSelect label={`Producto del ítem ${idx+1}`} endpoint="/api/productos" value={item.producto_id??''} initialOptions={productos} onChange={(id,record)=>{if(!id){setItem(idx,{producto_id:undefined});return;}if(record)setItem(idx,{producto_id:id,descripcion:String(record.nombre??''),precio_unitario:Number(record.precio_venta??0)});}}/>
                   </div>
-                  <Input className="col-span-3 text-xs py-1.5" placeholder="Descripción" value={item.descripcion} onChange={(e) => setItem(idx, { descripcion: e.target.value })} />
-                  <Input className="col-span-1 text-xs py-1.5" type="number" placeholder="Cant" value={item.cantidad} onChange={(e) => setItem(idx, { cantidad: Number(e.target.value) })} />
-                  <Input className="col-span-2 text-xs py-1.5" type="number" placeholder="Precio" value={item.precio_unitario} onChange={(e) => setItem(idx, { precio_unitario: Number(e.target.value) })} />
-                  <Input className="col-span-1 text-xs py-1.5" type="number" placeholder="IVA%" value={item.iva_pct} onChange={(e) => setItem(idx, { iva_pct: Number(e.target.value) })} />
-                  <button className="col-span-1 text-gray-400 hover:text-red-500 text-lg font-bold text-center" onClick={() => items.length > 1 && setItems((prev) => prev.filter((_, i) => i !== idx))} disabled={items.length === 1}>×</button>
+                  <Input aria-label={`Descripción del ítem ${idx+1}`} className="col-span-3 text-xs py-1.5" placeholder="Descripción" value={item.descripcion} onChange={(e) => setItem(idx, { descripcion: e.target.value })} />
+                  <Input aria-label={`Cantidad del ítem ${idx+1}`} className="col-span-1 text-xs py-1.5" type="number" placeholder="Cant" value={item.cantidad} onChange={(e) => setItem(idx, { cantidad: Number(e.target.value) })} />
+                  <Input aria-label={`Precio del ítem ${idx+1}`} className="col-span-2 text-xs py-1.5" type="number" placeholder="Precio" value={item.precio_unitario} onChange={(e) => setItem(idx, { precio_unitario: Number(e.target.value) })} />
+                  <Input aria-label={`IVA del ítem ${idx+1}`} className="col-span-1 text-xs py-1.5" type="number" placeholder="IVA%" value={item.iva_pct} onChange={(e) => setItem(idx, { iva_pct: Number(e.target.value) })} />
+                  <button type="button" aria-label={`Quitar ítem ${idx+1}`} className="col-span-1 text-gray-400 hover:text-red-500 text-lg font-bold text-center" onClick={() => items.length > 1 && setItems((prev) => prev.filter((_, i) => i !== idx))} disabled={items.length === 1}>×</button>
                 </div>
               ))}
               <button className="text-sm text-green-600 hover:text-green-700 font-medium" onClick={() => setItems((prev) => [...prev, itemVacio()])}>+ Agregar línea</button>

@@ -1,3 +1,4 @@
+import {publicErrorMessage} from '../lib/safe-router.js';
 import {restrictedLegacyAIFeature} from '../services/ai/legacy.js';
 import {legacyFiscalBoundary} from '../middleware/fiscal-runtime.js';
 import {valuedDocumentIssue,reverseValuedSale} from "../services/valuation-documents.service.js";
@@ -5,7 +6,7 @@ import {financialProtocol} from "../middleware/financial-protocol.js";
 import {financialOperation} from "../services/financial-operation.service.js";
 import {cents,amount} from "../lib/money.js";
 import { assertOwnedIds, TenantReferenceError } from "../services/tenant-references.service.js";
-import { Router } from "express";
+import { Router } from "../lib/safe-router.js";
 import { db, cajas_pos, turnos_pos, ventas_pos, items_venta_pos, pagos_venta_pos, productos, movimientos_inventario, bodegas, fiados, items_fiado, abonos_fiado, citas_pos, gastos_caja_pos, devoluciones_pos, resoluciones_dian, clientes } from "@workspace/db";
 import type { GrameraConfig } from "@workspace/db";
 import { eq, and, desc, sql, count, ne, gte, lt, sum, between, inArray, ilike, or } from "drizzle-orm";
@@ -761,7 +762,7 @@ router.post("/ventas", financialProtocol, async (req, res) => {
     // Las validaciones que dependen del estado transaccional (stock,
     // disponibilidad del producto y suma de pagos) deben llegar al cajero
     // como una corrección accionable, no como un error genérico del servidor.
-    const message = err instanceof Error ? err.message : "";
+    const message = publicErrorMessage(err, "");
     const esErrorOperativo = [
       "Uno de los productos ya no está disponible para la venta.",
       "La suma de los métodos de pago debe ser igual al total de la venta.",
@@ -1199,7 +1200,7 @@ router.post("/fiados", financialProtocol, async (req, res) => {
 
   res.status(201).json(fiado);
   } catch (err) {
-    if (err instanceof TenantReferenceError) return res.status(422).json({ error: err.message });
+    if (err instanceof TenantReferenceError) return res.status(422).json({ error: publicErrorMessage(err, "No se pudo completar la operación.") });
     console.error("[POS fiados]", err);
     return res.status(422).json({ error: "No se pudo registrar el fiado. Revisa las referencias y el inventario." });
   }
@@ -1225,7 +1226,7 @@ router.post("/fiados/:id/abonos", financialProtocol, async (req, res) => {
     await crearAsientoAbonoFiado(req.tenantId,abono,fiado.nombre_cliente,tx);
     return {abono,saldo:Number(amount(saldo-paid)),estado:state};
    });res.status(201).json(result);
-  }catch(err){res.status(422).json({error:err instanceof Error?err.message:"No se pudo aplicar el abono."});}
+  }catch(err){res.status(422).json({error:publicErrorMessage(err, "No se pudo aplicar el abono.")});}
 
 });
 
@@ -1329,7 +1330,7 @@ router.patch("/ventas/:id/anular", financialProtocol, async (req, res) => {
   });
 
 
-  }catch(err){return res.status(422).json({error:err instanceof Error?err.message:"No se pudo anular."});}
+  }catch(err){return res.status(422).json({error:publicErrorMessage(err, "No se pudo anular.")});}
 
   res.json({ ok: true });
 });
@@ -1553,7 +1554,7 @@ router.post("/cierre-dian/enviar", async (req, res) => {
 
     res.json({ actualizadas, errores, mensaje: `${actualizadas} documentos fueron aceptados por el proveedor electrónico.` });
   } catch (err) {
-    if (err instanceof PlemsiNotConfiguredError) return res.status(422).json({ error: err.message });
+    if (err instanceof PlemsiNotConfiguredError) return res.status(422).json({ error: publicErrorMessage(err, "No se pudo completar la operación.") });
     console.error("Error en POST /pos/cierre-dian/enviar:", err);
     res.status(500).json({ error: "Error interno del servidor." });
   }

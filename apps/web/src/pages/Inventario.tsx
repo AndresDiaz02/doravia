@@ -1,3 +1,4 @@
+import {RemoteRecordSelect} from '../components/RemoteRecordSelect';
 import {startFinancialIntent} from "../lib/api";
 ﻿import { useEffect, useState } from "react";
 import { apiFetch, descargarExcel } from "../lib/api";
@@ -410,18 +411,7 @@ export default function Inventario() {
             </select>
           </div>
           <div>
-            <Label htmlFor="producto">Producto *</Label>
-            <select
-              id="producto"
-              value={form.producto_id}
-              onChange={(e) => setForm({ ...form, producto_id: e.target.value })}
-              className="w-full mt-1 rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-action"
-            >
-              <option value="">Selecciona producto</option>
-              {productos.map((p) => (
-                <option key={p.id} value={p.id}>{p.codigo} — {p.nombre}</option>
-              ))}
-            </select>
+            <RemoteRecordSelect id="producto" label="Producto del movimiento" endpoint="/api/productos" value={form.producto_id} initialOptions={productos} required onChange={id=>setForm({...form,producto_id:id})}/>
           </div>
           <div>
             <Label htmlFor="cantidad">Cantidad *</Label>

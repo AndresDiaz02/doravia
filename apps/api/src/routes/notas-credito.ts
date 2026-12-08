@@ -1,7 +1,8 @@
+import {publicErrorMessage} from '../lib/safe-router.js';
 import {legacyFiscalBoundary} from '../middleware/fiscal-runtime.js';
 import {financialProtocol} from '../middleware/financial-protocol.js';
 import {siguienteNumeroAsiento} from "../services/contabilidad.service.js";
-import { Router } from "express";
+import { Router } from "../lib/safe-router.js";
 import {
   db, facturas, items_factura, clientes, notas_credito, items_nota_credito,
   asientos_contables, lineas_asiento, cuentas_contables, TIPOS_NOTA_CREDITO, resoluciones_dian,
@@ -373,7 +374,7 @@ router.post("/:id/reenviar-dian", async (req, res) => {
     plemsiCreds = await getPlemsiCredentials(req.tenantId);
   } catch (err) {
     if (err instanceof PlemsiNotConfiguredError) {
-      return res.status(400).json({ error: err.message, code: err.code });
+      return res.status(400).json({ error: publicErrorMessage(err, "No se pudo completar la operación."), code: err.code });
     }
     throw err;
   }
@@ -423,7 +424,7 @@ router.post("/:id/reenviar-dian", async (req, res) => {
     const act = actualizada as Record<string, unknown>;
     return res.json({ ok: act.estado_dian === "emitida", cude: act.cude, error: act.estado_dian === "error" ? resultado.error : null });
   } catch (err) {
-    return res.status(500).json({ error: err instanceof Error ? err.message : "Error inesperado." });
+    return res.status(500).json({ error: publicErrorMessage(err, "Error inesperado.") });
   }
 });
 

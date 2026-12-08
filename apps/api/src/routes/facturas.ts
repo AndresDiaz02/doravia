@@ -1,10 +1,12 @@
+import {publicErrorMessage} from '../lib/safe-router.js';
 import {publicFiscalDocument} from '../services/fiscal/queries.js';
 import {legacyFiscalBoundary} from '../middleware/fiscal-runtime.js';
 import {financialProtocol} from "../middleware/financial-protocol.js";
 import {financialOperation} from "../services/financial-operation.service.js";
 import {crearAsientoPagoFactura} from "../services/contabilidad.service.js";
 import {isSubscriptionLimitError} from "../lib/subscription-errors.js";
-import { Router, type Request, type Response } from "express";
+import { type Request, type Response } from "express";
+import { Router } from "../lib/safe-router.js";
 import { db, facturas, items_factura, clientes, retenciones_factura, resoluciones_dian } from "@workspace/db";
 import { eq, and, desc, gte, lte, ilike, or, SQL, sql } from "drizzle-orm";
 import { crearFactura, enviarAPlemsiSiAplica } from "../services/factura.service.js";
@@ -158,7 +160,7 @@ router.post("/:id/reenviar", async (req, res) => {
   } catch (err) {
     if(isSubscriptionLimitError(err))return res.status(403).json({error:"Se alcanzó el límite vigente del producto.",code:"PLAN_LIMIT_EXCEEDED"});
     if (err instanceof Error) {
-      return res.status(502).json({ error: err.message });
+      return res.status(502).json({ error: publicErrorMessage(err, "No se pudo completar la operación.") });
     }
     throw err;
   }
@@ -180,7 +182,7 @@ router.patch("/:id/marcar-pagada", financialProtocol, async (req, res) => {
     await crearAsientoPagoFactura(req.tenantId,factura,req.body.medio,new Date().toISOString().slice(0,10),tx);
     return (await tx.update(facturas).set({pagada_at:new Date()}).where(and(eq(facturas.id,factura.id),eq(facturas.tenant_id,req.tenantId))).returning())[0];
    });res.json(actualizada);
-  }catch(err){res.status(422).json({error:err instanceof Error?err.message:"No se pudo registrar el recibo."});}
+  }catch(err){res.status(422).json({error:publicErrorMessage(err, "No se pudo registrar el recibo.")});}
 
 });
 
@@ -250,7 +252,7 @@ router.post("/:id/reenviar-dian", async (req, res) => {
     return res.json({ ok: act.estado_dian === "emitida", cufe: act.cufe, error: act.error_dian });
   } catch (err) {
     if(isSubscriptionLimitError(err))return res.status(403).json({error:"Se alcanzó el límite vigente del producto.",code:"PLAN_LIMIT_EXCEEDED"});
-    return res.status(500).json({ error: err instanceof Error ? err.message : "Error inesperado." });
+    return res.status(500).json({ error: publicErrorMessage(err, "Error inesperado.") });
   }
 });
 
@@ -293,7 +295,7 @@ router.post("/:id/enviar-email", preventSimulatedDistribution, async (req, res) 
     if(isSubscriptionLimitError(err))return res.status(403).json({error:"Se alcanzó el límite vigente del producto.",code:"PLAN_LIMIT_EXCEEDED"});
     console.error("Error enviando factura por email:", err);
     return res.status(500).json({
-      error: err instanceof Error ? err.message : "Error al enviar el correo.",
+      error: publicErrorMessage(err, "Error al enviar el correo."),
     });
   }
 });
@@ -407,10 +409,10 @@ router.post("/", async (req, res) => {
   } catch (err) {
     if(isSubscriptionLimitError(err))return res.status(403).json({error:"Se alcanzó el límite vigente del producto.",code:"PLAN_LIMIT_EXCEEDED"});
     if (err instanceof PlanLimitError) {
-      return res.status(403).json({ error: err.message, code: err.code });
+      return res.status(403).json({ error: publicErrorMessage(err, "No se pudo completar la operación."), code: err.code });
     }
     if (err instanceof Error) {
-      return res.status(422).json({ error: err.message });
+      return res.status(422).json({ error: publicErrorMessage(err, "No se pudo completar la operación.") });
     }
     throw err;
   }
@@ -426,7 +428,7 @@ router.post("/sync-cude-plemsi", async (req, res) => {
   } catch (err) {
     if(isSubscriptionLimitError(err))return res.status(403).json({error:"Se alcanzó el límite vigente del producto.",code:"PLAN_LIMIT_EXCEEDED"});
     if (err instanceof PlemsiNotConfiguredError) {
-      return res.status(400).json({ error: err.message, code: err.code });
+      return res.status(400).json({ error: publicErrorMessage(err, "No se pudo completar la operación."), code: err.code });
     }
     throw err;
   }

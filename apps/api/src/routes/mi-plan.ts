@@ -1,6 +1,6 @@
 import {resolveEntitlements} from "../services/subscription-lifecycle.service.js";
 import {usableSubscription,subscriptionPolicy} from "../lib/subscription-policy.js";
-import { Router } from "express";
+import { Router } from "../lib/safe-router.js";
 import { db, facturas, plans, product_subscriptions } from "@workspace/db";
 import { eq, and, gte, sql } from "drizzle-orm";
 

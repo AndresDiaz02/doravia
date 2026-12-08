@@ -1,10 +1,12 @@
+import {publicErrorMessage} from '../lib/safe-router.js';
 import {restrictedLegacyAIFeature} from '../services/ai/legacy.js';
 import valuationRouter from "./valuation.js";
 import {valuationPolicy,executeValuation} from "../services/valuation.service.js";
 import {financialProtocol} from "../middleware/financial-protocol.js";
 import {financialOperation,type FinancialTx} from "../services/financial-operation.service.js";
 import {verificarPeriodoAbierto} from "../services/contabilidad.service.js";
-import { Router, type Response } from "express";
+import { type Response } from "express";
+import { Router } from "../lib/safe-router.js";
 import { db, movimientos_inventario, bodegas, productos, gastos, ventas_pos, items_venta_pos } from "@workspace/db";
 import { eq, and, sql, desc, gte } from "drizzle-orm";
 import type Anthropic from "@anthropic-ai/sdk";
@@ -221,7 +223,7 @@ router.post("/entrada", financialProtocol, async (req, res) => {
 
     res.status(201).json(nuevo);
   } catch (err) {
-    if (err instanceof StockInsuficienteError) return res.status(409).json({ error: err.message, code: "STOCK_INSUFICIENTE" });
+    if (err instanceof StockInsuficienteError) return res.status(409).json({ error: publicErrorMessage(err, "No se pudo completar la operación."), code: "STOCK_INSUFICIENTE" });
     console.error("Error en POST /inventario/entrada:", err);
     res.status(500).json({ error: "Error interno del servidor." });
   }
@@ -252,7 +254,7 @@ router.post("/salida", financialProtocol, async (req, res) => {
 
     res.status(201).json(nuevo);
   } catch (err) {
-    if (err instanceof StockInsuficienteError) return res.status(409).json({ error: err.message, code: "STOCK_INSUFICIENTE" });
+    if (err instanceof StockInsuficienteError) return res.status(409).json({ error: publicErrorMessage(err, "No se pudo completar la operación."), code: "STOCK_INSUFICIENTE" });
     console.error("Error en POST /inventario/salida:", err);
     res.status(500).json({ error: "Error interno del servidor." });
   }
@@ -283,7 +285,7 @@ router.post("/ajuste", financialProtocol, async (req, res) => {
 
     res.status(201).json(nuevo);
   } catch (err) {
-    if (err instanceof StockInsuficienteError) return res.status(409).json({ error: err.message, code: "STOCK_INSUFICIENTE" });
+    if (err instanceof StockInsuficienteError) return res.status(409).json({ error: publicErrorMessage(err, "No se pudo completar la operación."), code: "STOCK_INSUFICIENTE" });
     console.error("Error en POST /inventario/ajuste:", err);
     res.status(500).json({ error: "Error interno del servidor." });
   }

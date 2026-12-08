@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router } from "../lib/safe-router.js";
 import crypto from "node:crypto";
 import { db, plans, tenants, wompi_events, user_accesos, comisiones_contador, pool_documentos_nomina_tenant, product_subscriptions } from "@workspace/db";
 import { completarRegistroPendiente } from "../services/auth.service.js";

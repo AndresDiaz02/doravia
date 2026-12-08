@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router } from "../lib/safe-router.js";
 import { db, documentos_soporte, items_documento_soporte } from "@workspace/db";
 import { eq, and, gte, lte, sql } from "drizzle-orm";
 import { siguienteConsecutivo } from "../services/consecutivo.service.js";

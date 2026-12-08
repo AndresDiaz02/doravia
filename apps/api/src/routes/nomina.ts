@@ -1,10 +1,11 @@
+import {publicErrorMessage} from '../lib/safe-router.js';
 import {decryptCredential,encryptCredential} from "../services/credential-envelope.js";
 import {payrollAccess,createPayrollPeriod} from '../services/payroll/service.js';
 import {validFinancialDate} from '../services/financial-reports.service.js';
 import payrollIntegrityRouter from './payroll-integrity.js';
 import {currentAccess} from '../services/session-access.service.js';
 import {legacyFiscalBoundary} from '../middleware/fiscal-runtime.js';
-import { Router } from "express";
+import { Router } from "../lib/safe-router.js";
 import {
   db, empleados, contratos_empleado, nominas_periodo, nominas_detalle,
   centros_costos, tenants, nomina_config_global, documentos_soporte_nomina, product_subscriptions, plans, nomina_plemsi_config,
@@ -524,7 +525,7 @@ router.post("/periodos", requireRole(["admin"]), async(req,res)=>{try{
 function manejarErrorEstado(err: unknown, res: import("express").Response): boolean {
   if (err instanceof NominaEstadoError) {
     const status = err.code === "PERIODO_NO_ENCONTRADO" ? 404 : err.code === "POOL_INSUFICIENTE" ? 409 : 422;
-    res.status(status).json({ error: err.message, code: err.code });
+    res.status(status).json({ error: publicErrorMessage(err, "No se pudo completar la operación."), code: err.code });
     return true;
   }
   return false;

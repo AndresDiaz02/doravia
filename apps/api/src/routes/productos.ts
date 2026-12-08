@@ -1,4 +1,6 @@
-import { Router, type RequestHandler } from "express";
+import {recordInput} from '../lib/record-input.js';
+import { type RequestHandler } from "express";
+import { Router } from "../lib/safe-router.js";
 import { db, productos, TARIFAS_IVA, TIPOS_PRODUCTO } from "@workspace/db";
 import { eq, and, or, ilike } from "drizzle-orm";
 import multer from "multer";
@@ -8,6 +10,7 @@ import { ArchivoImportacionInvalido, leerFilasImportacion } from "../lib/spreads
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
 
 const router = Router();
+
 // Express4 does not forward rejected async handlers to its error middleware.
 // Keep the operational fatal-error controls; handle expected request failures here.
 const asyncRoute = (handler: RequestHandler): RequestHandler => (req, res, next) => {
@@ -74,7 +77,7 @@ router.get("/:id", asyncRoute(async (req, res) => {
 }));
 
 // POST /api/productos
-router.post("/", asyncRoute(async (req, res) => {
+router.post("/", recordInput(productos), asyncRoute(async (req, res) => {
   const lengthError = storageBoundError(req.body);
   if (lengthError) return res.status(400).json({ error: lengthError });
   const { codigo, nombre, descripcion, categoria, imagen_url, tipo, precio_base, iva_pct, impoconsumo_pct, codigo_barras } = req.body;
@@ -130,7 +133,7 @@ router.post("/", asyncRoute(async (req, res) => {
 }));
 
 // PATCH /api/productos/:id
-router.patch("/:id", asyncRoute(async (req, res) => {
+router.patch("/:id", recordInput(productos), asyncRoute(async (req, res) => {
   const lengthError = storageBoundError(req.body);
   if (lengthError) return res.status(400).json({ error: lengthError });
   const [producto] = await db

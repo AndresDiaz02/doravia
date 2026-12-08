@@ -1,9 +1,11 @@
+import {publicErrorMessage} from '../lib/safe-router.js';
+import {recordInput,searchPage} from '../lib/record-input.js';
 import {financialProtocol} from "../middleware/financial-protocol.js";
 import {financialOperation} from "../services/financial-operation.service.js";
 import { assertOwnedIds, TenantReferenceError } from "../services/tenant-references.service.js";
-import { Router } from "express";
+import { Router } from "../lib/safe-router.js";
 import { db, gastos, proveedores } from "@workspace/db";
-import { eq, and, desc, isNull, lt } from "drizzle-orm";
+import { eq, and, desc, isNull, lt, or, ilike } from "drizzle-orm";
 import { crearAsientoGasto, crearAsientoPagoProveedor, verificarPeriodoAbierto } from "../services/contabilidad.service.js";
 import { requireContableOperativo } from "../middleware/require-plan-feature.js";
 
@@ -11,16 +13,17 @@ const router = Router();
 
 // ── Proveedores ───────────────────────────────────────────────────────────────
 
-router.get("/proveedores", async (req, res) => {
-  const rows = await db
-    .select()
-    .from(proveedores)
-    .where(eq(proveedores.tenant_id, req.tenantId))
-    .orderBy(proveedores.nombre);
-  res.json(rows);
+router.get("/proveedores", async (req,res)=>{
+  const scoped=[eq(proveedores.tenant_id,req.tenantId)];
+  const searched=['q','page','limit'].some(k=>req.query[k]!==undefined);
+  let options;try{options=searchPage(req.query);}catch{return res.status(400).json({error:'Búsqueda o paginación inválida.'});}
+  if(options.q)scoped.push(or(ilike(proveedores.nombre,`%${options.q}%`),ilike(proveedores.nit,`%${options.q}%`))!);
+  const query=db.select().from(proveedores).where(and(...scoped)).orderBy(proveedores.nombre);
+  const rows=searched?await query.limit(options.limit).offset(options.offset):await query;
+  return res.json(rows);
 });
 
-router.post("/proveedores", requireContableOperativo, async (req, res) => {
+router.post("/proveedores", requireContableOperativo, recordInput(proveedores), async (req, res) => {
   const { nombre, tipo_documento, nit, correo, telefono, direccion, ciudad, persona_contacto, terminos_pago, observaciones } = req.body;
   if (!nombre) return res.status(400).json({ error: "Campo requerido: nombre." });
 
@@ -205,7 +208,7 @@ router.post("/", financialProtocol, requireContableOperativo, async (req, res) =
 
   try { await assertOwnedIds(req.tenantId, "proveedores", [proveedor_id]); }
   catch (err) {
-    if (err instanceof TenantReferenceError) return res.status(422).json({ error: err.message });
+    if (err instanceof TenantReferenceError) return res.status(422).json({ error: publicErrorMessage(err, "No se pudo completar la operación.") });
     return res.status(500).json({ error: "No se pudieron validar las referencias." });
   }
 
@@ -295,7 +298,7 @@ router.patch("/:id", financialProtocol, requireContableOperativo, async (req, re
 
   return actualizado;
     });res.json(actualizado);
-  }catch(err){res.status(422).json({error:err instanceof Error?err.message:"No se pudo actualizar el gasto."});}
+  }catch(err){res.status(422).json({error:publicErrorMessage(err, "No se pudo actualizar el gasto.")});}
 });
 
 // PATCH /api/gastos/:id/pagar
@@ -310,7 +313,7 @@ router.patch("/:id/pagar", financialProtocol, requireContableOperativo, async (r
     await crearAsientoPagoProveedor(req.tenantId,gasto,fecha,req.body.medio==="efectivo"?"efectivo":"banco",tx);
     return (await tx.update(gastos).set({estado:"pagado",pagado_at:new Date()}).where(and(eq(gastos.id,gasto.id),eq(gastos.tenant_id,req.tenantId))).returning())[0];
    });res.json(actualizado);
-  }catch(err){res.status(422).json({error:err instanceof Error?err.message:"No se pudo pagar el gasto."});}
+  }catch(err){res.status(422).json({error:publicErrorMessage(err, "No se pudo pagar el gasto.")});}
 
 });
 

@@ -1,4 +1,5 @@
-import { Router } from "express";
+import {publicErrorMessage} from '../lib/safe-router.js';
+import { Router } from "../lib/safe-router.js";
 import { db, cotizaciones, items_cotizacion, clientes, facturas, pagos_cotizacion } from "@workspace/db";
 import { eq, and, desc } from "drizzle-orm";
 import { crearFactura } from "../services/factura.service.js";
@@ -213,9 +214,9 @@ router.post("/:id/convertir", requirePlanFeature("cotizacion_a_factura"), async 
     res.status(201).json({ cotizacion_id: cot.id, factura, advertencias });
   } catch (err) {
     if (err instanceof PlanLimitError) {
-      return res.status(403).json({ error: err.message, code: err.code });
+      return res.status(403).json({ error: publicErrorMessage(err, "No se pudo completar la operación."), code: err.code });
     }
-    return res.status(422).json({ error: err instanceof Error ? err.message : "Error al convertir." });
+    return res.status(422).json({ error: publicErrorMessage(err, "Error al convertir.") });
   }
 });
 
@@ -251,7 +252,7 @@ router.post(
       config = await getTenantPagosConfig(req.tenantId);
     } catch (err) {
       if (err instanceof PagosNotConfiguredError) {
-        return res.status(400).json({ error: err.message, code: err.code });
+        return res.status(400).json({ error: publicErrorMessage(err, "No se pudo completar la operación."), code: err.code });
       }
       throw err;
     }
@@ -271,7 +272,7 @@ router.post(
         credenciales: config.credenciales,
       });
     } catch (err) {
-      return res.status(502).json({ error: `Error al generar link con ${config.proveedor}: ${err instanceof Error ? err.message : "desconocido"}` });
+      return res.status(502).json({ error: `Error al generar link con ${config.proveedor}: ${publicErrorMessage(err, "desconocido")}` });
     }
 
     // Guardar registro del pago

@@ -27,3 +27,8 @@ NOM003: correcciones por nueva revisión cifrada con CAS de revisión/hash/run y
 ## QA001A — preparación comercial local
 
 QA001A: correcciones limitadas a defectos reproducibles de catálogo y etiquetas POS. No modificar precios, planes, políticas o bloqueos para completar un recorrido. Conservar fuente COM002, lockfile y checksums. Un endpoint/pantalla no acredita ciclo completo; documentar tramo dinámico frente a inventario estático.
+
+
+## QA001B — estabilización local
+
+QA001B: usar safe-router Router en nuevas rutas Express4 y safeApplication en app; conservar orden/guards, aridad de error y route-builder. Los catch de envoltorios IA/nómina deben devolver la promesa y no reenviar JSON si headers ya se enviaron. Auditar también health y tareas detached: una frontera de promesas no añade atomicidad/outbox. Escribir tests de falsy rejection, headersSent y recuperación entre empresas. No reemplazar políticas ni servicios financieros para completar un recorrido.

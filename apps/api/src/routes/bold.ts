@@ -1,5 +1,5 @@
 import {commercialOffer} from "@workspace/shared";
-import { Router } from "express";
+import { Router } from "../lib/safe-router.js";
 import { db, plans, bold_payments } from "@workspace/db";
 import { eq, and, isNull } from "drizzle-orm";
 import { authenticate } from "../middleware/auth.js";

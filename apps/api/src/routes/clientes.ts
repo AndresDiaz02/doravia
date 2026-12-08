@@ -1,4 +1,5 @@
-import { Router } from "express";
+import {recordInput} from '../lib/record-input.js';
+import { Router } from "../lib/safe-router.js";
 import { db, clientes, facturas, TIPOS_DOCUMENTO } from "@workspace/db";
 import { eq, and, desc, inArray, or, isNull, ilike } from "drizzle-orm";
 import { audit } from "../services/audit.service.js";
@@ -9,6 +10,7 @@ import { ArchivoImportacionInvalido, leerFilasImportacion } from "../lib/spreads
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
 
 const router = Router();
+
 
 router.get("/", async (req, res) => {
   try {
@@ -206,7 +208,7 @@ router.get("/:id", async (req, res) => {
   }
 });
 
-router.post("/", async (req, res) => {
+router.post("/", recordInput(clientes), async (req, res) => {
   try {
     const { tipo_persona, tipo_documento, numero_documento, nombre, correo, telefono, direccion, municipio, departamento, digito_verificacion } = req.body;
 
@@ -243,7 +245,7 @@ router.post("/", async (req, res) => {
   }
 });
 
-router.patch("/:id", async (req, res) => {
+router.patch("/:id", recordInput(clientes), async (req, res) => {
   try {
     const [cliente] = await db
       .select()

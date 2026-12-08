@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router } from "../lib/safe-router.js";
 import { COMMERCIAL_CATALOG, commercialPrice, commercialOffer, commercialPackage, simulateProfitability } from '@workspace/shared';
 import { authenticate } from '../middleware/auth.js';
 import { requireFundador } from '../middleware/fundador.js';

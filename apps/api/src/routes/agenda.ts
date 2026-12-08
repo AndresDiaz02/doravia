@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router } from "../lib/safe-router.js";
 import {
   db, citas_pos, sujetos_servicio, clientes, ventas_pos, tenants,
   profesionales_pos, horarios_profesional, bloqueos_profesional,

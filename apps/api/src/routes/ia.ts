@@ -1,5 +1,6 @@
+import {publicErrorMessage} from '../lib/safe-router.js';
 import {restrictedLegacyAIFeature} from '../services/ai/legacy.js';
-import { Router } from "express";
+import { Router } from "../lib/safe-router.js";
 import { assertCanUseIA } from "../guards/plan-limits.js";
 import { analizarDocumentoGasto, analizarCompraProveedor, parsearDescripcionFactura, analizarImagenFactura } from "../services/ia.service.js";
 import { PlanLimitError } from "@workspace/shared";
@@ -10,7 +11,7 @@ const router = Router();
 router.post(['/analizar-imagen-factura','/analizar-documento','/analizar-compra','/parsear-descripcion'],restrictedLegacyAIFeature);
 
 function manejarErrorIA(err: unknown, res: import("express").Response) {
-  if (err instanceof PlanLimitError)return res.status(403).json({error:err.message,code:err.code});
+  if (err instanceof PlanLimitError)return res.status(403).json({error: publicErrorMessage(err, "No se pudo completar la operación."),code:err.code});
   if (err instanceof Error) {
     // Rate limit de Anthropic
     if (err.message.includes("429") || err.message.toLowerCase().includes("rate limit")) {
@@ -41,7 +42,7 @@ router.post("/analizar-imagen-factura", async (req, res) => {
     await assertCanUseIA(req.tenant);
   } catch (err) {
     if (err instanceof PlanLimitError) {
-      return res.status(403).json({ error: err.message, code: err.code });
+      return res.status(403).json({ error: publicErrorMessage(err, "No se pudo completar la operación."), code: err.code });
     }
     throw err;
   }
@@ -65,7 +66,7 @@ router.post("/analizar-imagen-factura", async (req, res) => {
     return res.json(resultado);
   } catch (err) {
     if (err instanceof Error && err.message.includes("No se pudo extraer")) {
-      return res.status(422).json({ error: err.message });
+      return res.status(422).json({ error: publicErrorMessage(err, "No se pudo completar la operación.") });
     }
     return manejarErrorIA(err, res);
   }
@@ -78,7 +79,7 @@ router.post("/analizar-documento", async (req, res) => {
     await assertCanUseIA(req.tenant);
   } catch (err) {
     if (err instanceof PlanLimitError) {
-      return res.status(403).json({ error: err.message, code: err.code });
+      return res.status(403).json({ error: publicErrorMessage(err, "No se pudo completar la operación."), code: err.code });
     }
     throw err;
   }
@@ -108,7 +109,7 @@ router.post("/analizar-documento", async (req, res) => {
     return res.json(resultado);
   } catch (err) {
     if (err instanceof Error && err.message.includes("No se pudo extraer")) {
-      return res.status(422).json({ error: err.message });
+      return res.status(422).json({ error: publicErrorMessage(err, "No se pudo completar la operación.") });
     }
     return manejarErrorIA(err, res);
   }
@@ -121,7 +122,7 @@ router.post("/analizar-compra", async (req, res) => {
     await assertCanUseIA(req.tenant);
   } catch (err) {
     if (err instanceof PlanLimitError) {
-      return res.status(403).json({ error: err.message, code: err.code });
+      return res.status(403).json({ error: publicErrorMessage(err, "No se pudo completar la operación."), code: err.code });
     }
     throw err;
   }
@@ -143,7 +144,7 @@ router.post("/analizar-compra", async (req, res) => {
     return res.json(resultado);
   } catch (err) {
     if (err instanceof Error && err.message.includes("No se pudo extraer")) {
-      return res.status(422).json({ error: err.message });
+      return res.status(422).json({ error: publicErrorMessage(err, "No se pudo completar la operación.") });
     }
     return manejarErrorIA(err, res);
   }
@@ -156,7 +157,7 @@ router.post("/parsear-descripcion", async (req, res) => {
     await assertCanUseIA(req.tenant);
   } catch (err) {
     if (err instanceof PlanLimitError) {
-      return res.status(403).json({ error: err.message, code: err.code });
+      return res.status(403).json({ error: publicErrorMessage(err, "No se pudo completar la operación."), code: err.code });
     }
     throw err;
   }

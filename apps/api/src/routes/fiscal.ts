@@ -1,5 +1,6 @@
 import {payrollAccess} from '../services/payroll/service.js';
-import { Router, type Request, type Response, type NextFunction } from 'express';
+import { type Request, type Response, type NextFunction } from "express";
+import { Router } from "../lib/safe-router.js";
 import { db } from '@workspace/db';
 import { sql } from 'drizzle-orm';
 import { fiscalPublicLabel } from '@workspace/shared';

@@ -1,7 +1,8 @@
+import {publicErrorMessage} from '../lib/safe-router.js';
 import {executeValuation} from '../services/valuation.service.js';
 import {scaled,decimal} from '../lib/valuation-decimal.js';
 import {financialProtocol} from "../middleware/financial-protocol.js";
-import { Router } from "express";
+import { Router } from "../lib/safe-router.js";
 import { db, componentes_producto, productos, movimientos_inventario, bodegas } from "@workspace/db";
 import { eq, and, inArray, gte, sql } from "drizzle-orm";
 
@@ -182,7 +183,7 @@ router.post("/:productoId/producir", financialProtocol, async (req, res) => {
 
   } catch (err) {
     console.error("Error en POST /:productoId/producir:", err);
-    res.status(422).json({ error: err instanceof Error?err.message:"Ensamble bloqueado." });
+    res.status(422).json({ error: publicErrorMessage(err, "Ensamble bloqueado.") });
   }
 });
 

@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router } from "../lib/safe-router.js";
 import { db, remisiones, items_remision } from "@workspace/db";
 import { eq, and, desc, sql } from "drizzle-orm";
 import type { EstadoRemision } from "@workspace/db";

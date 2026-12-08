@@ -1,4 +1,5 @@
-import { Router } from "express";
+import {publicErrorMessage} from '../lib/safe-router.js';
+import { Router } from "../lib/safe-router.js";
 import { db, plantillas_factura, clientes } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import { ejecutarPlantilla } from "../jobs/recurrentes.js";
@@ -108,7 +109,7 @@ router.post("/:id/ejecutar", async (req, res) => {
     const factura = await ejecutarPlantilla(plantilla, req.tenant);
     res.status(201).json(factura);
   } catch (err) {
-    res.status(422).json({ error: err instanceof Error ? err.message : "Error al generar la factura." });
+    res.status(422).json({ error: publicErrorMessage(err, "Error al generar la factura.") });
   }
 });
 

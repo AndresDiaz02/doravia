@@ -1,5 +1,5 @@
 import {COMMERCIAL_CATALOG} from "@workspace/shared";
-import { Router } from "express";
+import { Router } from "../lib/safe-router.js";
 import { rateLimit, ipKeyGenerator } from "express-rate-limit";
 
 const router = Router();

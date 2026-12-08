@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router } from "../lib/safe-router.js";
 import { db, retenciones_proveedor } from "@workspace/db";
 import { eq, and, gte, lte, sql } from "drizzle-orm";
 import PDFDocument from "pdfkit";

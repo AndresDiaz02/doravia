@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router } from "../lib/safe-router.js";
 import { db, sales_accounts, sales_contacts, sales_quote_line_items, sales_quotes } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
 

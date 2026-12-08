@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router } from "../lib/safe-router.js";
 import { db, facturas, items_factura, clientes, cotizaciones, items_cotizacion, pagos_cotizacion } from "@workspace/db";
 import { eq, and, desc } from "drizzle-orm";
 import { generarPdfFactura, generarPdfCotizacion, generarReciboCaja } from "../services/pdf.service.js";

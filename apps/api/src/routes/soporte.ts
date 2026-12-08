@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router } from "../lib/safe-router.js";
 import type Anthropic from "@anthropic-ai/sdk";
 import {legacyAIClient} from "../services/ai/legacy.js";
 import { db, uso_ia } from "@workspace/db";

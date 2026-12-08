@@ -1,4 +1,5 @@
-import { Router } from "express";
+import {publicErrorMessage} from '../lib/safe-router.js';
+import { Router } from "../lib/safe-router.js";
 import { db, configuracion_pagos_tenant, pagos_cotizacion, cotizaciones } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import { authenticate } from "../middleware/auth.js";
@@ -102,7 +103,7 @@ router.post("/configuracion/probar", authenticate, requireRole(["admin"]), async
     if (err instanceof PagosNotConfiguredError) {
       return res.status(400).json({ ok: false, error: "No hay proveedor configurado." });
     }
-    res.status(400).json({ ok: false, error: err instanceof Error ? err.message : "Error al probar conexión." });
+    res.status(400).json({ ok: false, error: publicErrorMessage(err, "Error al probar conexión.") });
   }
 });
 

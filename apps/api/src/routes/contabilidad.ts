@@ -1,23 +1,25 @@
+import {publicErrorMessage} from '../lib/safe-router.js';
+import {recordInput,searchPage} from '../lib/record-input.js';
 import {financialOperation} from "../services/financial-operation.service.js";
 import {financialReport,financialPeriodComparison,previewAnnualClose,addMoney,subtractMoney} from "../services/financial-reports.service.js";
 import {financialProtocol} from "../middleware/financial-protocol.js";
 import {financialSnapshot} from "../services/financial-query.service.js";
 import { assertOwnedIds, TenantReferenceError } from "../services/tenant-references.service.js";
-import { Router } from "express";
+import { Router } from "../lib/safe-router.js";
 import { db, asientos_contables, lineas_asiento, cuentas_contables, periodos_contables, gastos, facturas, ventas_pos, items_venta_pos } from "@workspace/db";
-import { eq, and, gte, lte, isNull, isNotNull, or, desc, sum, inArray, sql, count } from "drizzle-orm";
+import { eq, and, gte, lte, isNull, isNotNull, or, desc, sum, inArray, sql, count , ilike} from "drizzle-orm";
 import { requireAccountingLevel, requireContableOperativo } from "../middleware/require-plan-feature.js";
 import { revertirAsiento, crearAsientoManual, crearAsientoFactura, crearAsientoVentaPOS, crearAsientoAnulacionVentaPOS, siguienteNumeroAsiento } from "../services/contabilidad.service.js";
 import * as XLSX from "xlsx";
 
 const router = Router();
 
-router.get('/consultas-financieras',requireAccountingLevel(1),requireContableOperativo,async(req,res)=>{try{return res.json(await financialPeriodComparison(req.tenantId,{from:String(req.query.desde),to:String(req.query.hasta)},{from:String(req.query.comparar_desde),to:String(req.query.comparar_hasta)}));}catch(err){return res.status(422).json({error:err instanceof Error?err.message:'Fechas inválidas'});}});
+router.get('/consultas-financieras',requireAccountingLevel(1),requireContableOperativo,async(req,res)=>{try{return res.json(await financialPeriodComparison(req.tenantId,{from:String(req.query.desde),to:String(req.query.hasta)},{from:String(req.query.comparar_desde),to:String(req.query.comparar_hasta)}));}catch(err){return res.status(422).json({error:publicErrorMessage(err, 'Fechas inválidas')});}});
 router.get("/diagnostico-financiero",requireAccountingLevel(1),requireContableOperativo,async(req,res)=>{
- try{return res.json(await financialSnapshot(req.tenantId,typeof req.query.fecha==="string"?req.query.fecha:new Date().toISOString().slice(0,10)));}catch(err){return res.status(422).json({error:err instanceof Error?err.message:"No se pudo consultar."});}
+ try{return res.json(await financialSnapshot(req.tenantId,typeof req.query.fecha==="string"?req.query.fecha:new Date().toISOString().slice(0,10)));}catch(err){return res.status(422).json({error:publicErrorMessage(err, "No se pudo consultar.")});}
 });
 router.post("/asientos/:id/revertir", financialProtocol,requireAccountingLevel(1),requireContableOperativo,async(req,res)=>{
- try{return res.status(201).json({id:await financialOperation(req.tenantId,"ledger.reverse",req.header("Idempotency-Key"),{id:req.params.id,...req.body},tx=>revertirAsiento(req.tenantId,req.params.id as string,String(req.body.fecha??""),String(req.body.motivo??""),tx))});}catch(err){return res.status(422).json({error:err instanceof Error?err.message:"No se pudo revertir."});}
+ try{return res.status(201).json({id:await financialOperation(req.tenantId,"ledger.reverse",req.header("Idempotency-Key"),{id:req.params.id,...req.body},tx=>revertirAsiento(req.tenantId,req.params.id as string,String(req.body.fecha??""),String(req.body.motivo??""),tx))});}catch(err){return res.status(422).json({error:publicErrorMessage(err, "No se pudo revertir.")});}
 });
 
 // POST /api/contabilidad/asientos — ajustes manuales con partida doble.
@@ -26,7 +28,7 @@ router.post("/asientos", financialProtocol, requireAccountingLevel(1), requireCo
     const id = await financialOperation(req.tenantId,"ledger.manual",req.header("Idempotency-Key"),req.body,tx=>crearAsientoManual(req.tenantId, req.body,tx));
     res.status(201).json({ id, mensaje: "Asiento manual registrado correctamente." });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "No fue posible registrar el asiento.";
+    const message = publicErrorMessage(err, "No fue posible registrar el asiento.");
     res.status((err as { status?: number })?.status ?? 422).json({ error: message });
   }
 });
@@ -53,7 +55,7 @@ router.post("/sincronizar-asientos", requireAccountingLevel(1), requireContableO
         await db.update(facturas).set({ asiento_id: asientoId }).where(eq(facturas.id, factura.id));
         reparadas.push(factura.id);
       } catch (err) {
-        errores.push({ factura_id: factura.id, numero: factura.numero, error: err instanceof Error ? err.message : "Error desconocido" });
+        errores.push({ factura_id: factura.id, numero: factura.numero, error: publicErrorMessage(err, "Error desconocido") });
       }
     }
     const condicionesPos = [eq(ventas_pos.tenant_id, req.tenantId), eq(ventas_pos.estado, "completada"), isNull(ventas_pos.asiento_id)];
@@ -72,7 +74,7 @@ router.post("/sincronizar-asientos", requireAccountingLevel(1), requireContableO
         await db.update(ventas_pos).set({ asiento_id: asientoId }).where(eq(ventas_pos.id, venta.id));
         reparadas.push(venta.id);
       } catch (err) {
-        errores.push({ factura_id: venta.id, numero: venta.numero, error: err instanceof Error ? err.message : "Error desconocido" });
+        errores.push({ factura_id: venta.id, numero: venta.numero, error: publicErrorMessage(err, "Error desconocido") });
       }
     }
     const condicionesAnuladas = [eq(ventas_pos.tenant_id, req.tenantId), eq(ventas_pos.estado, "anulada"), isNotNull(ventas_pos.asiento_id)];
@@ -89,7 +91,7 @@ router.post("/sincronizar-asientos", requireAccountingLevel(1), requireContableO
           .from(items_venta_pos).where(eq(items_venta_pos.venta_id, venta.id));
         await crearAsientoAnulacionVentaPOS(req.tenantId, venta, Number(impuestosVenta?.impoconsumo ?? 0));
       } catch (err) {
-        errores.push({ factura_id: venta.id, numero: venta.numero, error: err instanceof Error ? err.message : "Error desconocido" });
+        errores.push({ factura_id: venta.id, numero: venta.numero, error: publicErrorMessage(err, "Error desconocido") });
       }
     }
     res.json({ encontradas: pendientes.length + ventasPendientes.length + anulaciones.length, reparadas: reparadas.length, anulaciones_verificadas: anulaciones.length, errores });
@@ -238,13 +240,13 @@ router.get("/cuentas", requireAccountingLevel(1), requireContableOperativo, asyn
 // ── Reportes nivel 2 (Raíz y superior) ────────────────────────────────────────
 
 // GET /api/contabilidad/balance-prueba?desde=YYYY-MM-DD&hasta=YYYY-MM-DD
-router.get("/balance-prueba", requireAccountingLevel(2), requireContableOperativo, async (req, res) => {try {const report=await financialReport(req.tenantId,'trial',String(req.query.desde??new Date().toISOString().slice(0,7)+'-01'),String(req.query.hasta??new Date().toISOString().slice(0,10)));return res.json(report); }catch(err){return res.status(422).json({error:err instanceof Error?err.message:'Revisión de datos financieros requerida',certified:false});}});
+router.get("/balance-prueba", requireAccountingLevel(2), requireContableOperativo, async (req, res) => {try {const report=await financialReport(req.tenantId,'trial',String(req.query.desde??new Date().toISOString().slice(0,7)+'-01'),String(req.query.hasta??new Date().toISOString().slice(0,10)));return res.json(report); }catch(err){return res.status(422).json({error:publicErrorMessage(err, 'Revisión de datos financieros requerida'),certified:false});}});
 
 // GET /api/contabilidad/balance-general?corte=YYYY-MM-DD
-router.get("/balance-general", requireAccountingLevel(2), requireContableOperativo, async (req, res) => {try {const report=await financialReport(req.tenantId,'position','0001-01-01',String(req.query.corte??new Date().toISOString().slice(0,10)));return res.json(report); }catch(err){return res.status(422).json({error:err instanceof Error?err.message:'Revisión de datos financieros requerida',certified:false});}});
+router.get("/balance-general", requireAccountingLevel(2), requireContableOperativo, async (req, res) => {try {const report=await financialReport(req.tenantId,'position','0001-01-01',String(req.query.corte??new Date().toISOString().slice(0,10)));return res.json(report); }catch(err){return res.status(422).json({error:publicErrorMessage(err, 'Revisión de datos financieros requerida'),certified:false});}});
 
 // GET /api/contabilidad/estado-resultados?desde=YYYY-MM-DD&hasta=YYYY-MM-DD
-router.get("/estado-resultados", requireAccountingLevel(2), requireContableOperativo, async (req, res) => {try {const report=await financialReport(req.tenantId,'income',String(req.query.desde??new Date().toISOString().slice(0,7)+'-01'),String(req.query.hasta??new Date().toISOString().slice(0,10)));return res.json(report); }catch(err){return res.status(422).json({error:err instanceof Error?err.message:'Revisión de datos financieros requerida',certified:false});}});
+router.get("/estado-resultados", requireAccountingLevel(2), requireContableOperativo, async (req, res) => {try {const report=await financialReport(req.tenantId,'income',String(req.query.desde??new Date().toISOString().slice(0,7)+'-01'),String(req.query.hasta??new Date().toISOString().slice(0,10)));return res.json(report); }catch(err){return res.status(422).json({error:publicErrorMessage(err, 'Revisión de datos financieros requerida'),certified:false});}});
 
 // ── Períodos contables ────────────────────────────────────────────────────────
 
@@ -442,13 +444,13 @@ router.get("/exportar/diario", requireAccountingLevel(1), requireContableOperati
 });
 
 // GET /api/contabilidad/exportar/balance?corte=
-router.get("/exportar/balance", requireAccountingLevel(2), requireContableOperativo, async (req, res) => {try {const report=await financialReport(req.tenantId,'position','0001-01-01',String(req.query.corte??new Date().toISOString().slice(0,10)));const r=report as any;const rows=r.cuentas??[...(r.activos??[]),...(r.pasivos??[]),...(r.patrimonio??[]),...(r.ingresos??[]),...(r.costos??[]),...(r.gastos??[])];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Reporte decimal exacto');return enviarExcel(res,wb,'position_decimal.xlsx'); }catch(err){return res.status(422).json({error:err instanceof Error?err.message:'Revisión de datos financieros requerida',certified:false});}});
+router.get("/exportar/balance", requireAccountingLevel(2), requireContableOperativo, async (req, res) => {try {const report=await financialReport(req.tenantId,'position','0001-01-01',String(req.query.corte??new Date().toISOString().slice(0,10)));const r=report as any;const rows=r.cuentas??[...(r.activos??[]),...(r.pasivos??[]),...(r.patrimonio??[]),...(r.ingresos??[]),...(r.costos??[]),...(r.gastos??[])];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Reporte decimal exacto');return enviarExcel(res,wb,'position_decimal.xlsx'); }catch(err){return res.status(422).json({error:publicErrorMessage(err, 'Revisión de datos financieros requerida'),certified:false});}});
 
 // GET /api/contabilidad/exportar/estado-resultados?desde=&hasta=
-router.get("/exportar/estado-resultados", requireAccountingLevel(2), requireContableOperativo, async (req, res) => {try {const report=await financialReport(req.tenantId,'income',String(req.query.desde??new Date().toISOString().slice(0,7)+'-01'),String(req.query.hasta??new Date().toISOString().slice(0,10)));const r=report as any;const rows=r.cuentas??[...(r.activos??[]),...(r.pasivos??[]),...(r.patrimonio??[]),...(r.ingresos??[]),...(r.costos??[]),...(r.gastos??[])];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Reporte decimal exacto');return enviarExcel(res,wb,'income_decimal.xlsx'); }catch(err){return res.status(422).json({error:err instanceof Error?err.message:'Revisión de datos financieros requerida',certified:false});}});
+router.get("/exportar/estado-resultados", requireAccountingLevel(2), requireContableOperativo, async (req, res) => {try {const report=await financialReport(req.tenantId,'income',String(req.query.desde??new Date().toISOString().slice(0,7)+'-01'),String(req.query.hasta??new Date().toISOString().slice(0,10)));const r=report as any;const rows=r.cuentas??[...(r.activos??[]),...(r.pasivos??[]),...(r.patrimonio??[]),...(r.ingresos??[]),...(r.costos??[]),...(r.gastos??[])];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Reporte decimal exacto');return enviarExcel(res,wb,'income_decimal.xlsx'); }catch(err){return res.status(422).json({error:publicErrorMessage(err, 'Revisión de datos financieros requerida'),certified:false});}});
 
 // GET /api/contabilidad/exportar/balance-prueba?desde=&hasta=
-router.get("/exportar/balance-prueba", requireAccountingLevel(2), requireContableOperativo, async (req, res) => {try {const report=await financialReport(req.tenantId,'trial',String(req.query.desde??new Date().toISOString().slice(0,7)+'-01'),String(req.query.hasta??new Date().toISOString().slice(0,10)));const r=report as any;const rows=r.cuentas??[...(r.activos??[]),...(r.pasivos??[]),...(r.patrimonio??[]),...(r.ingresos??[]),...(r.costos??[]),...(r.gastos??[])];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Reporte decimal exacto');return enviarExcel(res,wb,'trial_decimal.xlsx'); }catch(err){return res.status(422).json({error:err instanceof Error?err.message:'Revisión de datos financieros requerida',certified:false});}});
+router.get("/exportar/balance-prueba", requireAccountingLevel(2), requireContableOperativo, async (req, res) => {try {const report=await financialReport(req.tenantId,'trial',String(req.query.desde??new Date().toISOString().slice(0,7)+'-01'),String(req.query.hasta??new Date().toISOString().slice(0,10)));const r=report as any;const rows=r.cuentas??[...(r.activos??[]),...(r.pasivos??[]),...(r.patrimonio??[]),...(r.ingresos??[]),...(r.costos??[]),...(r.gastos??[])];const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Reporte decimal exacto');return enviarExcel(res,wb,'trial_decimal.xlsx'); }catch(err){return res.status(422).json({error:publicErrorMessage(err, 'Revisión de datos financieros requerida'),certified:false});}});
 
 // GET /api/contabilidad/exportar/mayor/:codigo?desde=&hasta=
 router.get("/exportar/mayor/:codigo", requireAccountingLevel(1), requireContableOperativo, async (req, res) => {
@@ -510,24 +512,19 @@ router.get("/exportar/mayor/:codigo", requireAccountingLevel(1), requireContable
 
 // GET /api/contabilidad/plan-cuentas
 // Devuelve todas las cuentas: sistema (tenant_id null) + propias del tenant
-router.get("/plan-cuentas", requireAccountingLevel(1), requireContableOperativo, async (req, res) => {
-  try {
-    const cuentas = await db
-      .select()
-      .from(cuentas_contables)
-      .where(or(isNull(cuentas_contables.tenant_id), eq(cuentas_contables.tenant_id, req.tenantId)))
-      .orderBy(cuentas_contables.codigo);
-
-    res.json(cuentas);
-  } catch (err) {
-    console.error("Error en GET /plan-cuentas:", err);
-    res.status(500).json({ error: "Error interno del servidor." });
-  }
+router.get("/plan-cuentas", requireAccountingLevel(1), requireContableOperativo, async(req,res)=>{
+ let page;try{page=searchPage(req.query);}catch{return res.status(400).json({error:'Búsqueda o paginación inválida.'});}
+ const conditions=[or(isNull(cuentas_contables.tenant_id),eq(cuentas_contables.tenant_id,req.tenantId))!];
+ if(page.q)conditions.push(or(ilike(cuentas_contables.codigo,`%${page.q}%`),ilike(cuentas_contables.nombre,`%${page.q}%`))!);
+ if(req.query.min_level!==undefined){const minimum=Number(req.query.min_level);if(!Number.isInteger(minimum)||minimum<1||minimum>6)return res.status(400).json({error:'Nivel de búsqueda inválido.'});conditions.push(gte(cuentas_contables.nivel,minimum));}
+ const query=db.select().from(cuentas_contables).where(and(...conditions)).orderBy(cuentas_contables.codigo);
+ const searched=['q','page','limit'].some(k=>req.query[k]!==undefined);
+ return res.json(searched?await query.limit(page.limit).offset(page.offset):await query);
 });
 
 // POST /api/contabilidad/plan-cuentas
 // Crea una cuenta propia del tenant (nivel 4+ recomendado)
-router.post("/plan-cuentas", requireAccountingLevel(1), requireContableOperativo, async (req, res) => {
+router.post("/plan-cuentas", requireAccountingLevel(1), requireContableOperativo, recordInput(cuentas_contables), async (req, res) => {
   try {
     const { codigo, nombre, tipo, naturaleza, nivel, padre_id } = req.body as {
       codigo?: string;
@@ -582,7 +579,7 @@ router.post("/plan-cuentas", requireAccountingLevel(1), requireContableOperativo
 
     res.status(201).json(nueva);
   } catch (err) {
-    if (err instanceof TenantReferenceError) return res.status(422).json({ error: err.message });
+    if (err instanceof TenantReferenceError) return res.status(422).json({ error: publicErrorMessage(err, "No se pudo completar la operación.") });
     console.error("Error en POST /plan-cuentas:", err);
     res.status(500).json({ error: "Error interno del servidor." });
   }
@@ -629,7 +626,7 @@ router.patch("/plan-cuentas/:id", requireAccountingLevel(1), requireContableOper
 // POST /api/contabilidad/cierre-anual
 // Cierra el ejercicio anual: crea asiento de cierre de cuentas de resultado.
 // Solo admins. El año debe tener todos los períodos mensuales cerrados.
-router.post('/cierre-anual/simular',requireAccountingLevel(1),requireContableOperativo,async(req,res)=>{try{return res.json(await previewAnnualClose(req.tenantId,Number(req.body.ano),req.body.cuenta_patrimonio_id));}catch(err){return res.status(422).json({error:err instanceof Error?err.message:'No se pudo simular',execution_enabled:false});}});
+router.post('/cierre-anual/simular',requireAccountingLevel(1),requireContableOperativo,async(req,res)=>{try{return res.json(await previewAnnualClose(req.tenantId,Number(req.body.ano),req.body.cuenta_patrimonio_id));}catch(err){return res.status(422).json({error:publicErrorMessage(err, 'No se pudo simular'),execution_enabled:false});}});
 router.post("/cierre-anual", requireAccountingLevel(1), requireContableOperativo, async (req, res) => {
  return res.status(409).json({error:"El cierre anual requiere validación especializada de cuentas de resultado, costos y períodos cerrados. No se modificó el libro.",code:"ACCOUNTING_POLICY_REVIEW_REQUIRED"});
 });

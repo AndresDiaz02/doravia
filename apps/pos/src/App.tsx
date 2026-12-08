@@ -205,6 +205,7 @@ function AppInner() {
           <LogOut className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">Cerrar turno</span>
         </button>
+        {vista!=='ai'&&<AIAssistantDock placement="inline" fetcher={apiFetch} product="pos" scope={[user.tenantId,user.id,user.role,user.planSlug].join(':')} path={'/'+vista}/>}
       </nav>
 
       <div className="flex-1 overflow-hidden">
@@ -220,7 +221,7 @@ function AppInner() {
         </Suspense>
       </div>
 
-      {vista!=='ai'&&<AIAssistantDock fetcher={apiFetch} product="pos" scope={[user.tenantId,user.id,user.role,user.planSlug].join(':')} path={'/'+vista}/>}
+
       {showCierre && (
         <Suspense fallback={null}><CierreTurno
           turnoId={turno.turnoId}

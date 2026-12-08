@@ -547,6 +547,7 @@ export function AppLayout() {
             </div>
             <button
               onClick={toggleDark}
+              aria-label={isDark ? "Activar modo claro" : "Activar modo oscuro"}
               className="flex-shrink-0 rounded p-1.5 text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
               title={isDark ? "Modo claro" : "Modo oscuro"}
             >
@@ -601,6 +602,7 @@ export function AppLayout() {
           </div>
           <button
             onClick={toggleDark}
+              aria-label={isDark ? "Activar modo claro" : "Activar modo oscuro"}
             className="rounded p-1.5 text-gray-400 dark:text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800"
           >
             {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}

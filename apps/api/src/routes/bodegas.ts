@@ -1,5 +1,6 @@
+import {publicErrorMessage} from '../lib/safe-router.js';
 import {isSubscriptionLimitError} from "../lib/subscription-errors.js";
-import { Router } from "express";
+import { Router } from "../lib/safe-router.js";
 import { db, bodegas } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import { assertCanAddBodega } from "../guards/plan-limits.js";
@@ -28,7 +29,7 @@ router.post("/", async (req, res) => {
   } catch (err) {
     if(isSubscriptionLimitError(err))return res.status(403).json({error:"Se alcanzó el límite vigente del producto.",code:"PLAN_LIMIT_EXCEEDED"});
     if (err instanceof PlanLimitError) {
-      return res.status(403).json({ error: err.message, code: err.code });
+      return res.status(403).json({ error: publicErrorMessage(err, "No se pudo completar la operación."), code: err.code });
     }
     throw err;
   }

@@ -1,8 +1,9 @@
+import {publicErrorMessage} from '../lib/safe-router.js';
 import {legacyFiscalBoundary} from '../middleware/fiscal-runtime.js';
 import {sql} from 'drizzle-orm';
 import {financialProtocol} from '../middleware/financial-protocol.js';
 import {siguienteNumeroAsiento} from "../services/contabilidad.service.js";
-import { Router } from "express";
+import { Router } from "../lib/safe-router.js";
 import {
   db, facturas, clientes, notas_debito, items_nota_debito,
   asientos_contables, lineas_asiento, cuentas_contables, TIPOS_NOTA_DEBITO, resoluciones_dian,
@@ -345,7 +346,7 @@ router.post("/:id/reenviar-dian", async (req, res) => {
       plemsiCreds = await getPlemsiCredentials(req.tenantId);
     } catch (err) {
       if (err instanceof PlemsiNotConfiguredError) {
-        return res.status(400).json({ error: err.message, code: err.code });
+        return res.status(400).json({ error: publicErrorMessage(err, "No se pudo completar la operación."), code: err.code });
       }
       throw err;
     }

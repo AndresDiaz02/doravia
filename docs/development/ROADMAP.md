@@ -34,3 +34,8 @@ NOM003: implementadas políticas aritméticas candidatas de ausencia, recargo co
 ## QA001A — preparación comercial local
 
 QA001A local: catálogo búsqueda>200, errores físicos de longitud y manejo async productos corregidos; etiquetas loginPOS asociadas. Tramos navegador/API documentados; comercialización y producción NO-GO. Pendientes: selectores documentos>200, avisos privacidadWompi/ejemplo ilimitado, semántica/foco de diálogos, revisión de handlers async restantes, compras/CXP/conciliación completas, fiscal/Bold/infra externa, calidad/costos/privacidad IA. Nómina lanzamiento posterior con revisión especializada; no ejecutar NOM004 ni FE002. QA001 final y autorización de staging/producción son fases posteriores; ninguna se declara completada por QA001A.
+
+
+## QA001B — estabilización local
+
+QA001B: frontera Express de errores (53routers funcionales+health y middleware app), redacción de errores, validación acotada de esquema, búsquedas remotas en formularios, foco modal, ancho fundador y ayudaPOS estabilizados localmente. Texto operativo de cotización corregido; propuestas de privacidad/términos quedan sin aplicar. Pendientes QA001final: staging autorizado, revisión externa fiscal/Bold/infra, políticas contables/laborales/privacidad, modelos/costos IA, accesibilidad completa y recorridos parciales. Financiación/altas/créditos definitivos y proveedores reales siguen bloqueados; no ejecutar NOM004/FE002 ni autorizar producción por estos tests.

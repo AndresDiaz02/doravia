@@ -1,3 +1,4 @@
+import {publicErrorMessage} from '../lib/safe-router.js';
 import {operationalMetrics}from'../ops/http.js';
 import {intelligenceMetrics} from './ai-intelligence.js';
 import {assistantMetrics} from '../services/ai/assistant.service.js';
@@ -7,7 +8,7 @@ import {fiscalOperationsMetrics} from '../services/fiscal/queries.js';
 import {subscriptionPolicy,subscriptionState} from "../lib/subscription-policy.js";
 import {subscriptionMetrics} from "../services/subscription-metrics.service.js";
 import {adoptLegacySubscriptions,setSubscriptionRestriction} from "../services/subscription-lifecycle.service.js";
-import { Router } from "express";
+import { Router } from "../lib/safe-router.js";
 import type Anthropic from "@anthropic-ai/sdk";
 import {legacyAIClient} from "../services/ai/legacy.js";
 import {
@@ -1078,7 +1079,7 @@ router.post("/tax-parameters", async (req, res, next) => {
     res.status(201).json(inserted);
   } catch (err) {
     if (err instanceof TaxParamValidationError) {
-      return res.status(422).json({ error: err.message, code: err.code });
+      return res.status(422).json({ error: publicErrorMessage(err, "No se pudo completar la operación."), code: err.code });
     }
     next(err);
   }

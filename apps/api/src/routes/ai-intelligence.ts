@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router } from "../lib/safe-router.js";
 import { db } from '@workspace/db';
 import { sql } from 'drizzle-orm';
 import { businessIntelligence } from '../services/intelligence/service.js';
@@ -8,7 +8,7 @@ import { exportIntelligence } from '../services/intelligence/export.js';
 import { configureRule, listRules, evaluateAlerts, listAlerts, changeAlert } from '../services/intelligence/alerts.js';
 import type { Product } from '../services/subscription-lifecycle.service.js';
 const r = Router();
-const wrap = (fn: (q: any, s: any) => Promise<any>) => (q: any, s: any) => void fn(q, s).catch(() => s.status(409).json({ code: 'AI_ANALYSIS_REVIEW_REQUIRED', error: 'Análisis no disponible: revisa permisos contables, producto, fechas, campos, versión y calidad. No hubo ejecución financiera.' }));
+const wrap = (fn: (q: any, s: any) => Promise<any>) => (q: any, s: any) => fn(q, s).catch(error => {if(s.headersSent)throw error;return s.status(409).json({ code: 'AI_ANALYSIS_REVIEW_REQUIRED', error: 'Análisis no disponible: revisa permisos contables, producto, fechas, campos, versión y calidad. No hubo ejecución financiera.' });});
 r.use((_q, s, next) => { s.header('Cache-Control', 'private, no-store'); next(); });
 r.post('/informe', wrap(async (q, s) => { const report = await businessIntelligence(q.tenantId, q.userId, q.body); return s.json({ report, narrative: reportNarrative(report) }); }));
 r.post('/exportar', wrap(async (q, s) => s.json(await exportIntelligence(q.tenantId, q.userId, q.body))));

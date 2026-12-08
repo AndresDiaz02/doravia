@@ -29,3 +29,8 @@ NOM003: preservar los18 bundles originales con SHA256, ZIP con19 bundles incluid
 ## QA001A — preparación comercial local
 
 QA001A: conservar19 bundles previos, verificar SHA256, entregar bundle completo nuevo, clon independiente y fsck; ZIP incluye20 bundles en total y SHA256 externo. No declarar recuperado ZIP originalCOM002. Registrar también reinstalación de dependencias volátiles, capacidad/readiness y caches reproducibles eliminadas, sin eliminar originales/evidencias. DELIVERY final usa hash del commit, nunca inventar resultados o self-hash del ZIP.
+
+
+## QA001B — estabilización local
+
+QA001B: verificar20bundles previos y entregar21incluido el nuevo. Conservar logs fallidos/intermedios y evidencia final identificada; 158tablas restauradas incluyen vacías. Herramientas/dependencias reproducibles en SHM pueden perderse; nunca mover allí entregables originales. pnpm11 puede ignorar npm_config_*: fijar configuración de store/virtual-store por argumentos y userconfig para todo comando hijo, comprobar con frozen y evitar reinstalación involuntaria que agote disco. No incluir sesión/JWT/clave privada. ZIP originalCOM002 continúa no recuperado.

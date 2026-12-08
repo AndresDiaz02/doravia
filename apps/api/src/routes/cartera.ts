@@ -1,5 +1,5 @@
 import {addMoney,subtractMoney} from '../services/financial-reports.service.js';
-import { Router } from "express";
+import { Router } from "../lib/safe-router.js";
 import { db, facturas, clientes } from "@workspace/db";
 import { eq, and, desc, isNull, lt, gte, sql } from "drizzle-orm";
 

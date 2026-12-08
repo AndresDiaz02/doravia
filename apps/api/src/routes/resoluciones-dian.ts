@@ -1,5 +1,7 @@
+import {allowLegacyFiscalFixture} from '../services/fiscal/safety.js';
+import {publicErrorMessage} from '../lib/safe-router.js';
 import {legacyFiscalBoundary} from '../middleware/fiscal-runtime.js';
-import { Router } from "express";
+import { Router } from "../lib/safe-router.js";
 import { db, resoluciones_dian } from "@workspace/db";
 import { eq, and, desc } from "drizzle-orm";
 import type { Request, Response, NextFunction } from "express";
@@ -111,7 +113,7 @@ router.post("/", requireAdmin, async (req, res) => {
     void audit({ tenantId: req.tenantId, userId: req.userId, accion: "resolucion_dian.registrada", entidadTipo: "resolucion_dian", entidadId: nueva.id, detalle: { numero: nueva.numero_resolucion, prefijo: nueva.prefijo, desde: nueva.consecutivo_desde, hasta: nueva.consecutivo_hasta }, ip: req.ip });
 
     // Registrar en Plemsi automáticamente si el tenant tiene credenciales configuradas
-    if (req.tenant.facturacion_electronica) {
+    if (req.tenant.facturacion_electronica && await allowLegacyFiscalFixture(req.tenantId)) {
       void (async () => {
         try {
           const plemsiCreds = await getPlemsiCredentials(req.tenantId);
@@ -161,11 +163,12 @@ router.get("/folios-restantes", async (req, res) => {
     plemsiCreds = await getPlemsiCredentials(req.tenantId);
   } catch (err) {
     if (err instanceof PlemsiNotConfiguredError) {
-      return res.status(400).json({ error: err.message, code: err.code });
+      return res.status(400).json({ error: publicErrorMessage(err, "No se pudo completar la operación."), code: err.code });
     }
     throw err;
   }
 
+  if(!await allowLegacyFiscalFixture(req.tenantId))return res.status(409).json({error:'Contrato del proveedor pendiente de validación. No se realizó una consulta externa.',code:'FE002_PROVIDER_CONTRACT_REQUIRED'});
   const folios = await obtenerFoliosRestantes(plemsiCreds.apiKey, undefined, plemsiCreds.ambiente);
   if (folios === null) {
     return res.status(502).json({ error: "No se pudo consultar los folios en Plemsi." });

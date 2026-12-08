@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router } from "../lib/safe-router.js";
 import type { Request, Response, NextFunction } from "express";
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";

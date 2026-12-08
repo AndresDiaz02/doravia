@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router } from "../lib/safe-router.js";
 import { assistantKnowledge } from '../services/ai/knowledge.js';
 import { FORMATS } from '../services/ai/assistant-contracts.js';
 import { readAIAttachment,findAIIntent,listAIConversations,renameAIConversation,conversationMessages,createAIArtifact,editAIArtifact,readAIArtifact,listAIArtifacts,downloadAIReview,operationProgress } from '../services/ai/assistant.service.js';
@@ -6,7 +6,7 @@ import type { Product } from '../services/subscription-lifecycle.service.js';
 const r=Router();
 r.use((_q,s,next)=>{s.header('Cache-Control','private, no-store');next();});
 const fail=(res:any)=>res.status(409).json({code:'AI_ASSISTANT_REVIEW_REQUIRED',error:'Revisa permisos vigentes, retención, versión y campos. No se ejecutó una operación empresarial.'});
-const route=(fn:(req:any,res:any)=>Promise<any>)=>(req:any,res:any)=>{void fn(req,res).catch(()=>{if(res.headersSent)return res.end();return fail(res);});};
+const route=(fn:(req:any,res:any)=>Promise<any>)=>(req:any,res:any)=>{return fn(req,res).catch(()=>{if(res.headersSent)return res.end();return fail(res);});};
 r.get('/solicitudes/:id/adjunto',route(async(q,s)=>s.header('X-Content-Type-Options','nosniff').json(await readAIAttachment(q.tenantId,q.userId,q.params.id))));
 r.get('/intenciones/:key',route(async(q,s)=>{const o=await findAIIntent(q.tenantId,q.userId,q.params.key);return o?s.json(o):s.status(404).json({error:'Intención no encontrada.'});}));
 r.get('/conocimiento',route(async(q,s)=>s.json({...await assistantKnowledge(q.tenantId,q.userId,String(q.query.product) as Product),formats:FORMATS})));

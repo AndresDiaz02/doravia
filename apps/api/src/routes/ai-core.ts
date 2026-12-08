@@ -1,7 +1,8 @@
+import {publicErrorMessage} from '../lib/safe-router.js';
 import intelligenceRouter from './ai-intelligence.js';
 import assistantRouter from './ai-assistant.js';
 import { authorizeAI } from '../services/ai/authorization.js';
-import { Router } from 'express';
+import { Router } from "../lib/safe-router.js";
 import { db } from '@workspace/db';
 import { sql } from 'drizzle-orm';
 import { enqueueAI, readAIOperation, publicAIOperation } from '../services/ai/gateway.js';
@@ -17,7 +18,7 @@ router.use((req, res, next) => {
     next();
 });
 async function auditDenial(req: import('express').Request, error: unknown) {
-    const message = error instanceof Error ? error.message : '';
+    const message = publicErrorMessage(error, '');
     const code = /^AI_[A-Z0-9_]{3,75}$/.test(message) ? message : 'AI_INTERNAL_REVIEW_REQUIRED';
     try {
         await db.execute(sql `INSERT INTO ai001_events(tenant_id,event,metadata) VALUES(${req.tenantId}::uuid,'request_denied',${JSON.stringify({ actor: req.userId, code })}::jsonb)`);

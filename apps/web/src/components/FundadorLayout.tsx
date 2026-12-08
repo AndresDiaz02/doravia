@@ -135,8 +135,8 @@ export default function FundadorLayout() {
   const isQuotes = location.pathname.startsWith("/fundador/cotizaciones");
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 bg-gray-50">
-      <header className="bg-gradient-to-r from-slate-900 to-slate-700 text-white px-8 py-4 flex items-center justify-between flex-shrink-0">
+    <div className="flex-1 flex flex-col min-h-0 min-w-0 max-w-full bg-gray-50">
+      <header className="bg-gradient-to-r from-slate-900 to-slate-700 text-white px-4 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-3 min-w-0 flex-shrink-0">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/10">
             <Zap className="h-5 w-5 text-amber-400" />
@@ -147,7 +147,7 @@ export default function FundadorLayout() {
           </div>
         </div>
 
-        <nav className="flex items-center gap-1 bg-white/10 rounded-lg p-1">
+        <nav aria-label="Secciones del fundador" className="order-last w-full min-w-0 max-w-full flex flex-wrap items-center gap-1 bg-white/10 rounded-lg p-1">
           <Link to="/fundador/ai" className="rounded-md px-4 py-2 text-sm text-white">Doravia AI</Link>
           <Link to="/fundador/fiscal" className="rounded-md px-4 py-2 text-sm text-white">Operación fiscal</Link>
           <Link to="/fundador/ventas" className={cn("flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-all", isSales ? "bg-white text-slate-900 shadow" : "text-white/70 hover:text-white hover:bg-white/10")}><KanbanSquare className="h-4 w-4" />Ventas</Link>
@@ -183,14 +183,14 @@ export default function FundadorLayout() {
           <button
             onClick={() => { sessionStorage.removeItem(SESSION_KEY); setEstado("pin"); setPinInput(""); }}
             className="text-xs text-white/30 hover:text-white/60 flex items-center gap-1 transition-colors"
-            title="Bloquear panel"
+            title="Bloquear panel" aria-label="Bloquear panel"
           >
             <Lock className="h-3.5 w-3.5" />
           </button>
         </div>
       </header>
 
-      <main className="flex-1 overflow-auto">
+      <main className="flex-1 min-w-0 overflow-auto">
         <Outlet />
       </main>
     </div>

@@ -1,6 +1,7 @@
+import {publicErrorMessage} from '../lib/safe-router.js';
 import {commercialOffer} from "@workspace/shared";
 import {subscriptionPolicy} from "../lib/subscription-policy.js";
-import { Router } from "express";
+import { Router } from "../lib/safe-router.js";
 import { db, users, tenants, plans, pending_registrations, password_reset_tokens, bold_payments, contador_registrations } from "@workspace/db";
 import { eq, and, ilike, gt, isNull, sql } from "drizzle-orm";
 import { createHash, randomBytes } from "node:crypto";
@@ -61,7 +62,7 @@ router.post("/register", async (req, res) => {
 
     return res.status(201).json(resultado);
   } catch (err) {
-    if (err instanceof Error) return res.status(422).json({ error: err.message });
+    if (err instanceof Error) return res.status(422).json({ error: publicErrorMessage(err, "No se pudo completar la operación.") });
     throw err;
   }
 });
@@ -143,7 +144,7 @@ router.post("/register-trial", async (req, res) => {
       trial_ends_at: trialFin.toISOString(),
     });
   } catch (err) {
-    if (err instanceof Error) return res.status(422).json({ error: err.message });
+    if (err instanceof Error) return res.status(422).json({ error: publicErrorMessage(err, "No se pudo completar la operación.") });
     throw err;
   }
 });
@@ -305,7 +306,7 @@ router.post("/verificar-registro", async (req, res) => {
 
     return res.json({ completed: true });
   } catch (err) {
-    if (err instanceof Error) return res.status(422).json({ error: err.message });
+    if (err instanceof Error) return res.status(422).json({ error: publicErrorMessage(err, "No se pudo completar la operación.") });
     throw err;
   }
 });
@@ -340,7 +341,7 @@ router.post("/login", async (req, res) => {
     const resultado = await login(email, password);
     res.json(resultado);
   } catch (err) {
-    if (err instanceof Error) return res.status(401).json({ error: err.message });
+    if (err instanceof Error) return res.status(401).json({ error: publicErrorMessage(err, "No se pudo completar la operación.") });
     throw err;
   }
 });
@@ -358,7 +359,7 @@ router.post("/refresh", async (req, res) => {
     const tokens = await refreshAccessToken(refresh_token);
     res.json(tokens);
   } catch (err) {
-    if (err instanceof Error) return res.status(401).json({ error: err.message });
+    if (err instanceof Error) return res.status(401).json({ error: publicErrorMessage(err, "No se pudo completar la operación.") });
     throw err;
   }
 });
@@ -391,7 +392,7 @@ router.patch("/password", authenticate, async (req, res) => {
     await cambiarPassword(req.userId, current_password, new_password);
     res.json({ ok: true });
   } catch (err) {
-    if (err instanceof Error) return res.status(401).json({ error: err.message });
+    if (err instanceof Error) return res.status(401).json({ error: publicErrorMessage(err, "No se pudo completar la operación.") });
     throw err;
   }
 });
@@ -507,7 +508,7 @@ router.post("/select-empresa", async (req, res) => {
     const resultado = await selectEmpresa(selectionToken, tenantId);
     res.json(resultado);
   } catch (err) {
-    if (err instanceof Error) return res.status(401).json({ error: err.message });
+    if (err instanceof Error) return res.status(401).json({ error: publicErrorMessage(err, "No se pudo completar la operación.") });
     throw err;
   }
 });
@@ -520,7 +521,7 @@ router.post("/cambiar-empresa", authenticate, async (req, res) => {
     const resultado = await cambiarEmpresa(req.userId, tenantId);
     res.json(resultado);
   } catch (err) {
-    if (err instanceof Error) return res.status(403).json({ error: err.message });
+    if (err instanceof Error) return res.status(403).json({ error: publicErrorMessage(err, "No se pudo completar la operación.") });
     throw err;
   }
 });
@@ -556,7 +557,7 @@ router.post("/solicitar-reset", async (req, res) => {
 
     res.json({ ok: true, message: "Si el correo existe, recibirás un enlace en los próximos minutos." });
   } catch (err) {
-    if (err instanceof Error) return res.status(422).json({ error: err.message });
+    if (err instanceof Error) return res.status(422).json({ error: publicErrorMessage(err, "No se pudo completar la operación.") });
     throw err;
   }
 });
@@ -600,7 +601,7 @@ router.post("/resetear-password", async (req, res) => {
 
     res.json({ ok: true, message: "Contraseña actualizada correctamente." });
   } catch (err) {
-    if (err instanceof Error) return res.status(422).json({ error: err.message });
+    if (err instanceof Error) return res.status(422).json({ error: publicErrorMessage(err, "No se pudo completar la operación.") });
     throw err;
   }
 });

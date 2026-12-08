@@ -1,6 +1,7 @@
+import {publicErrorMessage} from '../lib/safe-router.js';
 import {depreciateAsset} from "../services/depreciation.service.js";
 import {financialProtocol} from "../middleware/financial-protocol.js";
-import { Router } from "express";
+import { Router } from "../lib/safe-router.js";
 import { db, activos_fijos, depreciaciones_activo } from "@workspace/db";
 import { eq, and, isNull, or, sql } from "drizzle-orm";
 import { requireContableOperativo } from "../middleware/require-plan-feature.js";
@@ -282,7 +283,7 @@ router.delete("/:id", requireContableOperativo, async (req, res) => {
 // ── POST /:id/calcular-depreciacion — calcular y registrar depreciación del mes ──
 router.post("/:id/calcular-depreciacion",financialProtocol,requireContableOperativo,async(req,res)=>{
  if(req.userRole!=="admin")return res.status(403).json({error:"Solo administración puede depreciar activos"});
- try{return res.status(201).json(await depreciateAsset(req.tenantId,req.params.id as string,Number(req.body.ano??new Date().getUTCFullYear()),Number(req.body.mes??new Date().getUTCMonth()+1),req.header("Idempotency-Key")));}catch(err){return res.status(422).json({error:err instanceof Error?err.message:"No se pudo depreciar"});}
+ try{return res.status(201).json(await depreciateAsset(req.tenantId,req.params.id as string,Number(req.body.ano??new Date().getUTCFullYear()),Number(req.body.mes??new Date().getUTCMonth()+1),req.header("Idempotency-Key")));}catch(err){return res.status(422).json({error:publicErrorMessage(err, "No se pudo depreciar")});}
 });
 
 export default router;

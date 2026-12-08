@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from "react";
+import {RemoteRecordSelect} from '../components/RemoteRecordSelect';
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Plus, Trash2, ArrowLeft, Percent } from "lucide-react";
 import { apiFetch, ApiError, cop } from "../lib/api";
@@ -214,7 +215,9 @@ export function FacturaNueva() {
     setRetencionesAplicadas((prev) => prev.map((r) => r.key === key ? { ...r, base } : r));
   }
 
+  const requestInFlight=useRef(false);
   async function handleSubmit(e: FormEvent) {
+    if(requestInFlight.current)return;
     e.preventDefault();
     if (!clienteId) {
       setError("Selecciona un cliente.");
@@ -225,6 +228,7 @@ export function FacturaNueva() {
       return;
     }
 
+    requestInFlight.current=true;
     setSaving(true);
     setError(null);
     try {
@@ -263,6 +267,7 @@ export function FacturaNueva() {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Error inesperado.");
     } finally {
+      requestInFlight.current=false;
       setSaving(false);
     }
   }
@@ -288,21 +293,7 @@ export function FacturaNueva() {
           </CardHeader>
           <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="cliente">Cliente *</Label>
-              <select
-                id="cliente"
-                value={clienteId}
-                onChange={(e) => setClienteId(e.target.value)}
-                className="block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm"
-                required
-              >
-                <option value="">— Seleccionar cliente —</option>
-                {clientes.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nombre} ({c.tipo_documento} {c.numero_documento})
-                  </option>
-                ))}
-              </select>
+              <RemoteRecordSelect id="cliente" label="Cliente de la factura" endpoint="/api/clientes" value={clienteId} initialOptions={clientes} required onChange={setClienteId}/>
             </div>
 
             <div className="space-y-1.5">
@@ -404,20 +395,7 @@ export function FacturaNueva() {
                     return (
                       <tr key={l.key}>
                         <td className="px-4 py-2">
-                          {productos.length > 0 && (
-                            <select
-                              value={l.producto_id}
-                              onChange={(e) => setLinea(l.key, "producto_id", e.target.value)}
-                              className="mb-1 block w-full rounded border border-gray-200 bg-white px-2 py-1 text-xs text-gray-500"
-                            >
-                              <option value="">Texto libre</option>
-                              {productos.map((p) => (
-                                <option key={p.id} value={p.id}>
-                                  {p.codigo} — {p.nombre}
-                                </option>
-                              ))}
-                            </select>
-                          )}
+                          <RemoteRecordSelect label={`Producto de la línea ${l.key}`} endpoint="/api/productos" value={l.producto_id} initialOptions={productos} onChange={(id,record)=>{if(!id){setLinea(l.key,'producto_id','');return;}const p=record as unknown as Producto;setLineas(prev=>prev.map(row=>row.key===l.key?{...row,producto_id:id,descripcion:p.nombre,precio_unitario:p.precio_base,iva_pct:p.iva_pct,impoconsumo_pct:p.impoconsumo_pct??'0'}:row));}}/>
                           <Input
                             value={l.descripcion}
                             onChange={(e) => setLinea(l.key, "descripcion", e.target.value)}

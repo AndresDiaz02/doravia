@@ -1,5 +1,5 @@
 import {COMMERCIAL_CATALOG} from "@workspace/shared";
-import { Router } from "express";
+import { Router } from "../lib/safe-router.js";
 import { randomBytes } from "node:crypto";
 import { db, plans, sales_accounts, sales_contacts, sales_opportunities, sales_activities, sales_timeline_events, sales_quotes, sales_quote_line_items, SALES_STAGES, SALES_ACTIVITY_TYPES, SALES_ACTIVITY_STATUSES, SALES_QUOTE_STATUSES } from "@workspace/db";
 import { and, desc, eq, gte, lte, sql } from "drizzle-orm";

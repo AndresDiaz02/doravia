@@ -55,7 +55,7 @@ export function TutorialOverlay({ slug, pasos, titulo, onFin }: Props) {
             <p className="text-xs font-semibold uppercase tracking-wide text-indigo-600">Tutorial</p>
             <p className="font-semibold text-gray-900 text-sm mt-0.5">{titulo}</p>
           </div>
-          <button onClick={() => void saltar()} className="text-gray-400 hover:text-gray-600 mt-0.5">
+          <button type="button" aria-label="Saltar tutorial" onClick={() => void saltar()} className="text-gray-400 hover:text-gray-600 mt-0.5">
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -88,7 +88,7 @@ export function TutorialOverlay({ slug, pasos, titulo, onFin }: Props) {
                 <CheckCircle className="h-3 w-3" /> Listo
               </button>
             ) : (
-              <button
+              <button type="button" aria-label="Paso anterior"
                 onClick={() => setPaso((p) => p + 1)}
                 className="flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1 text-xs font-medium text-white hover:bg-indigo-700"
               >

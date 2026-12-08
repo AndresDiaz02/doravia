@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router } from "../lib/safe-router.js";
 import { db, retenciones_config, TIPOS_RETENCION } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import { requireContableOperativo } from "../middleware/require-plan-feature.js";

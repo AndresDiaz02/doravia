@@ -1,5 +1,6 @@
+import {RemoteRecordSelect} from '../components/RemoteRecordSelect';
 import {startFinancialIntent} from '../lib/api';
-﻿import { useEffect, useState, type ReactNode } from "react";
+﻿import { useEffect, useRef, useState, type ReactNode } from "react";
 import { apiFetch, ApiError, cop, descargarExcel } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
@@ -189,9 +190,12 @@ export function Contabilidad() {
     }
   }
 
+  const requestInFlight=useRef(false);
   async function guardarAjuste() {
+    if(requestInFlight.current)return;
     setAjusteMensaje(null);
     setAjusteError(null);
+    requestInFlight.current=true;
     setGuardandoAjuste(true);
     try {
       const resp = await apiFetch<{ mensaje: string }>("/api/contabilidad/asientos", {
@@ -209,6 +213,7 @@ export function Contabilidad() {
     } catch (err) {
       setAjusteError(err instanceof ApiError ? err.message : "No fue posible guardar el ajuste.");
     } finally {
+      requestInFlight.current=false;
       setGuardandoAjuste(false);
     }
   }
@@ -578,7 +583,7 @@ export function Contabilidad() {
                 <tbody>
                   {lineasAjuste.map((linea, index) => (
                     <tr key={index} className="border-t">
-                      <td className="p-2"><select value={linea.cuenta_id} onChange={(e) => setLineasAjuste((prev) => prev.map((l, i) => i === index ? { ...l, cuenta_id: e.target.value } : l))} className="w-full rounded border px-2 py-1.5"><option value="">Seleccionar</option>{cuentas.filter((c) => Number((c as Cuenta & { nivel?: number }).nivel ?? 3) >= 3).map((c) => <option key={c.id} value={c.id}>{c.codigo} — {c.nombre}</option>)}</select></td>
+                      <td className="p-2"><RemoteRecordSelect label={`Cuenta de la línea ${index+1}`} endpoint="/api/contabilidad/plan-cuentas?min_level=3" value={linea.cuenta_id} initialOptions={cuentas} onChange={id=>setLineasAjuste(prev=>prev.map((l,i)=>i===index?{...l,cuenta_id:id}:l))}/></td>
                       <td className="p-2"><Input value={linea.descripcion} onChange={(e) => setLineasAjuste((prev) => prev.map((l, i) => i === index ? { ...l, descripcion: e.target.value } : l))} /></td>
                       <td className="p-2"><Input inputMode="decimal" value={linea.debito} onChange={(e) => setLineasAjuste((prev) => prev.map((l, i) => i === index ? { ...l, debito: e.target.value, credito: e.target.value ? "" : l.credito } : l))} /></td>
                       <td className="p-2"><Input inputMode="decimal" value={linea.credito} onChange={(e) => setLineasAjuste((prev) => prev.map((l, i) => i === index ? { ...l, credito: e.target.value, debito: e.target.value ? "" : l.debito } : l))} /></td>

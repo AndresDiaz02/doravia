@@ -1,3 +1,4 @@
+import { safeApplication, requestErrorHandler } from './lib/safe-router.js';
 import {requestContext,installConsolePrivacyGuard,logEvent,safeSentryEvent,safeSentryTransaction,errorCode}from'./ops/logging.js';
 import {healthRouter,observeHTTP,admission}from'./ops/http.js';
 import {gracefulShutdown}from'./ops/shutdown.js';
@@ -93,7 +94,7 @@ import { assertDianConfiguration, isDianEnProduccion } from "./services/dian.ser
 // fiscal por un DIAN_PROVEEDOR ausente, stub o inválido en producción.
 assertDianConfiguration();
 
-const app = express();
+const app = safeApplication();
 app.set("trust proxy", 1);
 const IS_PROD = process.env.NODE_ENV === "production";
 
@@ -231,7 +232,9 @@ if (process.env.SENTRY_DSN) {
   Sentry.setupExpressErrorHandler(app);
 }
 
+app.use(requestErrorHandler);
 app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  if(res.headersSent)return _next(err);
   if(isSubscriptionLimitError(err))return res.status(403).json({error:"Se alcanzó el límite vigente del producto. Revisa Mi plan.",code:"PLAN_LIMIT_EXCEEDED"});
   if (err instanceof PlanLimitError || err.name === "PlanLimitError") {
     return res.status(403).json({ error: err.message, code: "PLAN_LIMIT_EXCEEDED" });

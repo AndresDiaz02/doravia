@@ -1,5 +1,5 @@
 import {storageCapacity}from'./storage.js';
-import type{RequestHandler,Router}from'express';import{Router as makeRouter}from'express';import{performance}from'node:perf_hooks';import{probeDatabase,db}from'@workspace/db';import{sql}from'drizzle-orm';import{logEvent,errorCode}from'./logging.js';
+import type{RequestHandler,Router}from'express';import{Router as makeRouter}from'../lib/safe-router.js';import{performance}from'node:perf_hooks';import{probeDatabase,db}from'@workspace/db';import{sql}from'drizzle-orm';import{logEvent,errorCode}from'./logging.js';
 const groups=new Set(['auth','ai','ia','fiscal','bold','nomina','pos','contabilidad','fundador','clientes','productos','facturas','gastos','reportes']);
 const durations=[10,50,100,250,1000,5000];const samples=new Map<string,{requests:number;errors:number;total_ms:number;buckets:number[]}>();
 export const runtime={draining:false,active:0};

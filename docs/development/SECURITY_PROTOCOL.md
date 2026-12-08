@@ -27,3 +27,8 @@ NOM003: bloquear vistas/exportaciones legadas de períodos corregidos. Autorizac
 ## QA001A — preparación comercial local
 
 QA001A: navegador y API de QA deben bloquear HTTP externo antes de conexión; construir POS con VITE_API_URL loopback explícita porque vacío utiliza fallback Render. Sesiones sintéticas fuera de ZIP; no guardar tokens en capturas/logs. Mantener denegación404 en contexto ajeno y cambio de empresa legítimo mediante autorización del servidor. Express4 requiere propagar rechazos async por router: no desactivar controles fatales para ocultarlos.
+
+
+## QA001B — estabilización local
+
+QA001B: error de petición recuperable se clasifica sin SQL/params/credenciales; headersSent se delega sin segundo JSON. Mantener hooks fatales OPS. Configuración local Plemsi no permite consulta/sincronización externa sin frontera fiscal vigente. Validar tenant en servidor aunque un selector envíe UUID. Preferencias de tema sólo de cuentas sintéticas durante QA; sesión/token privado fuera de ZIP.

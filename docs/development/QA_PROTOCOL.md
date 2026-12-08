@@ -32,3 +32,8 @@ NOM003: corpus independiente de aritmética racional, cambios de vigencia, NULL,
 ## QA001A — preparación comercial local
 
 QA001A: preservar899 unitarias+731PG+21contratos Node de NOM003; añadir14 regresionesPG sin editar fuentes heredadas. Construir primero y después navegar: reconstruir dist mientras un navegador carga chunks puede provocar fallos de harness; conservar logs y repetir la evidencia afectada. Esperar contenido después de estados Cargando; capturas tempranas son evidencia de carga, no recorridos terminados. Diferenciar formularios navegador de operaciones API, devoluciones monetarias/físicas/fiscales y registros seed frente a signup bloqueado. No certificar WCAG ni todas las combinaciones de rol/plan a partir de heurísticas.
+
+
+## QA001B — estabilización local
+
+QA001B: conservar64 fuentes de pruebas heredadas byte a byte y1665casos. Entrega local927unitarias+763PG+21Node=1711, más17casos navegador y42observaciones POS separadas. Probar54routers incluyendo health, errores/rollback/otraempresa, búsquedas>200, respuestas obsoletas,6tamaños-temas de foco/overflow y0px² superposición de cobro. No debilitar una aserción de foco: conservar fallo y corregir. Los documentos con fecha7 no se reinsertan después de movimientos del8 para eludir BACKDATED; usar una nueva intención de fecha explícita válida y conservar el rechazo. Indicadores de idempotencia exigen éxito e ID, no dos undefined iguales.

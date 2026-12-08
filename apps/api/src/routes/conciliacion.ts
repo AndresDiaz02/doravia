@@ -1,7 +1,8 @@
+import {publicErrorMessage} from '../lib/safe-router.js';
 import {scaled,decimal} from '../lib/valuation-decimal.js';
 import {addMoney,subtractMoney} from '../services/financial-reports.service.js';
 import {cents} from "../lib/money.js";
-import { Router } from "express";
+import { Router } from "../lib/safe-router.js";
 import multer from "multer";
 import * as XLSX from "xlsx";
 import {
@@ -390,7 +391,7 @@ router.post("/:id/match", requireContableOperativo, async (req, res) => {
     if(cents(movement.monto)!==value)throw Error("Los importes de la conciliación no coinciden.");
     await tx.update(movimientos_banco).set({estado:"conciliado",linea_asiento_id}).where(eq(movimientos_banco.id,movimiento_banco_id));
     await tx.update(lineas_asiento).set({movimiento_banco_id}).where(eq(lineas_asiento.id,linea_asiento_id));
-  });}catch(err){return res.status(422).json({error:err instanceof Error?err.message:"No se pudo conciliar."});}
+  });}catch(err){return res.status(422).json({error:publicErrorMessage(err, "No se pudo conciliar.")});}
 
   res.json({ ok: true, movimiento_banco_id, linea_asiento_id });
 });
@@ -415,7 +416,7 @@ router.delete("/:id/match/:movId", requireContableOperativo, async (req, res) =>
     await tx.select().from(lineas_asiento).where(eq(lineas_asiento.id,movement.linea_asiento_id)).for("update");
     await tx.update(lineas_asiento).set({movimiento_banco_id:null}).where(and(eq(lineas_asiento.id,movement.linea_asiento_id),eq(lineas_asiento.movimiento_banco_id,movement.id)));
     await tx.update(movimientos_banco).set({estado:"pendiente",linea_asiento_id:null}).where(eq(movimientos_banco.id,movement.id));
-  });}catch(err){return res.status(422).json({error:err instanceof Error?err.message:"No se pudo deshacer la conciliación."});}
+  });}catch(err){return res.status(422).json({error:publicErrorMessage(err, "No se pudo deshacer la conciliación.")});}
 
   res.json({ ok: true });
 });

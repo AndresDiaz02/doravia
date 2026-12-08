@@ -45,8 +45,8 @@ jobs:
         run: pnpm --filter @workspace/pos exec tsc --noEmit
       - name: Migration typecheck
         run: pnpm exec tsc --noEmit --skipLibCheck --target es2022 --module nodenext --moduleResolution nodenext --allowImportingTsExtensions --esModuleInterop --types node --typeRoots packages/db/node_modules/@types packages/db/src/migrate.ts
-      - name: Backup safety contracts (synthetic only)
-        run: node --test scripts/ops-backup-safety.test.mjs
+      - name: Node safety contracts (synthetic only)
+        run: node --test scripts/ops-backup-safety.test.mjs scripts/ops002-command-safety.test.mjs scripts/scale002/contracts.test.mjs
       - name: API tests
         run: pnpm --filter @workspace/api test
         env:
@@ -64,3 +64,9 @@ jobs:
         run: pnpm --filter @workspace/web build
       - name: POS build
         run: pnpm --filter @workspace/pos build
+      - name: Landing syntax and local assets (no network)
+        run: python3 scripts/ci/validate-landing.py
+      - name: Repeat versioned migrations on CI database only
+        run: pnpm --filter @workspace/db migrate
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/doravia_test_qa

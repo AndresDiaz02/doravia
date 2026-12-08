@@ -1,0 +1,29 @@
+# DORMANT DESIGN ONLY. Not render.yaml, never applied in INT002A.
+# Every command first hits the remote-design blocker (exit2). No approval flag
+# bypasses production boot/CORS/synthetic-engine compatibility work.
+services:
+  - type: web
+    name: doravia-stg-api-UNPROVISIONED
+    runtime: node
+    branch: integration/staging-launch-readiness
+    autoDeploy: false
+    buildCommand: node scripts/staging/preflight.mjs --profile profiles/staging/remote-design.json && pnpm install --frozen-lockfile && pnpm --filter @workspace/api build
+    preDeployCommand: node scripts/staging/preflight.mjs --profile profiles/staging/remote-design.json
+    startCommand: node scripts/staging/preflight.mjs --profile profiles/staging/remote-design.json
+    healthCheckPath: /ready
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: OPS_CRONS_ENABLED
+        value: "false"
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_MIGRATION_URL
+        sync: false
+      - key: DATABASE_COORDINATION_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: ENCRYPTION_KEY
+        sync: false
+# No plan/region/cost/resource identifiers selected or purchased.

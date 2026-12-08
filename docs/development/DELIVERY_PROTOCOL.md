@@ -34,3 +34,7 @@ QA001A: conservar19 bundles previos, verificar SHA256, entregar bundle completo 
 ## QA001B — estabilización local
 
 QA001B: verificar20bundles previos y entregar21incluido el nuevo. Conservar logs fallidos/intermedios y evidencia final identificada; 158tablas restauradas incluyen vacías. Herramientas/dependencias reproducibles en SHM pueden perderse; nunca mover allí entregables originales. pnpm11 puede ignorar npm_config_*: fijar configuración de store/virtual-store por argumentos y userconfig para todo comando hijo, comprobar con frozen y evitar reinstalación involuntaria que agote disco. No incluir sesión/JWT/clave privada. ZIP originalCOM002 continúa no recuperado.
+
+## INT-002A — Entrega y aprobaciones
+
+Conservar los21 bundles previos y todos sus hashes, generar bundle completo nuevo con clon independiente/fsck y ZIP verificable, sin secretos. Mantener originales en almacenamiento persistente; SHM sólo runtime/test DB/clon regenerables. No declarar recuperado el ZIP original COM002. Separar GO preparación local, push remoto, staging y producción. Documentar aprobación A1 automatizaciones, A2 push/PR, A3 CI, A4 recursos/datos/compatibilidad, A5 deploy staging, A6 recuperación, A7 proceso productivo independiente. Una guía futura no otorga autorización.

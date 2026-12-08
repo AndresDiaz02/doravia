@@ -32,3 +32,9 @@ QA001A: correcciones limitadas a defectos reproducibles de catálogo y etiquetas
 ## QA001B — estabilización local
 
 QA001B: usar safe-router Router en nuevas rutas Express4 y safeApplication en app; conservar orden/guards, aridad de error y route-builder. Los catch de envoltorios IA/nómina deben devolver la promesa y no reenviar JSON si headers ya se enviaron. Auditar también health y tareas detached: una frontera de promesas no añade atomicidad/outbox. Escribir tests de falsy rejection, headersSent y recuperación entre empresas. No reemplazar políticas ni servicios financieros para completar un recorrido.
+
+## INT-002A — Preparación local de staging (2026-12-08)
+
+Antes de publicar cualquier rama, verificar las automatizaciones GitHub/Cloudflare/Render/Netlify en sus paneles, sin suponer que un workflow manual impide deploys por Git Apps. Requiere aprobación externa documentada y autorización separada de push/PR. Los refs cacheados no prueban el estado remoto. No reaplicar PR3–7 ya incorporados ni integrar PR1.
+
+Usar scripts/staging/preflight.mjs sólo para preparación local sintética; remote-design permanece bloqueado. Las plantillas *.example no se aplican. El wrapper no intercepta comandos directos ni prueba aislamiento de servicios. No falsear NODE_ENV ni usar túneles para eludir restricciones loopback. Ver docs/INT-002A-STAGING-READINESS.md.

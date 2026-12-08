@@ -37,3 +37,7 @@ QA001A: preservar899 unitarias+731PG+21contratos Node de NOM003; añadir14 regre
 ## QA001B — estabilización local
 
 QA001B: conservar64 fuentes de pruebas heredadas byte a byte y1665casos. Entrega local927unitarias+763PG+21Node=1711, más17casos navegador y42observaciones POS separadas. Probar54routers incluyendo health, errores/rollback/otraempresa, búsquedas>200, respuestas obsoletas,6tamaños-temas de foco/overflow y0px² superposición de cobro. No debilitar una aserción de foco: conservar fallo y corregir. Los documentos con fecha7 no se reinsertan después de movimientos del8 para eludir BACKDATED; usar una nueva intención de fecha explícita válida y conservar el rechazo. Indicadores de idempotencia exigen éxito e ID, no dos undefined iguales.
+
+## INT-002A — Validación de preparación
+
+Preservar 1711 pruebas heredadas y añadir regresiones de bloqueo de configuración. Diferenciar exit esperado de guard fallido y regresión real. Usar PostgreSQL16 exclusivo por suite y lock de ejecución; conservar rechazos por lock, logs fallidos y finales. Comparar todas las tablas aplicables y definiciones al restaurar, con alcance poblado del fixture explícito. Validar Node22/pnpm11.13.1/frozen install, typechecks, Node contracts, landing offline, builds y migraciones repetidas. CI remoto sólo puede declararse aprobado con URLs/SHA/resultados realmente ejecutados.

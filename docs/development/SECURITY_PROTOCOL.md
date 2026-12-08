@@ -32,3 +32,7 @@ QA001A: navegador y API de QA deben bloquear HTTP externo antes de conexión; co
 ## QA001B — estabilización local
 
 QA001B: error de petición recuperable se clasifica sin SQL/params/credenciales; headersSent se delega sin segundo JSON. Mantener hooks fatales OPS. Configuración local Plemsi no permite consulta/sincronización externa sin frontera fiscal vigente. Validar tenant en servidor aunque un selector envíe UUID. Preferencias de tema sólo de cuentas sintéticas durante QA; sesión/token privado fuera de ZIP.
+
+## INT-002A — Aislamiento previo a integración
+
+Staging requiere DB, roles, JWT/cifrado, storage, backups, frontend/API, dominios y secrets propios, sin env groups productivos. Proveedores fiscales, Bold, IA y correo reales ausentes; crons y webhooks deshabilitados. Sólo VITE_API_URL/VITE_ERP_URL/VITE_POS_URL públicos en builds. Guardas locales rechazan destinos remotos, claves externas, NODE_OPTIONS heredado y dotenv no revisados (inventario de nombres). No inspeccionar ni imprimir secretos reales. Credenciales persistidas requieren procedimiento sintético específico; el wrapper no arranca API/worker ni certifica esos datos.

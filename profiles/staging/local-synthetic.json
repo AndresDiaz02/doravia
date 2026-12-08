@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "mode": "local-synthetic",
+  "environment": "staging",
+  "provider_mode": "simulated",
+  "resources": {
+    "database_name": "doravia_test_int002a_guard",
+    "database_port": 55438,
+    "api_origin": "http://127.0.0.1:8997",
+    "erp_origin": "http://127.0.0.1:8987",
+    "pos_origin": "http://127.0.0.1:8988",
+    "landing_origin": "http://127.0.0.1:8989",
+    "storage_root": "/workspace/int-002a-evidence/synthetic-storage"
+  }
+}

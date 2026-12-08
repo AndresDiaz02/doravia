@@ -1,0 +1,10 @@
+{
+  "status": "design_only_not_operational",
+  "auto_deploy": false,
+  "branch": "integration/staging-launch-readiness",
+  "cloudflare_projects": ["doravia-stg-erp-UNPROVISIONED", "doravia-stg-pos-UNPROVISIONED", "doravia-stg-landing-UNPROVISIONED"],
+  "VITE_API_URL": "https://api.doravia-staging.example.invalid",
+  "VITE_ERP_URL": "https://erp.doravia-staging.example.invalid",
+  "VITE_POS_URL": "https://pos.doravia-staging.example.invalid",
+  "note": "Dedicated projects/account permissions/domains and build variables must be verified externally. No deploy command or credentials are provided. API runtime compatibility still blocks remote staging."
+}

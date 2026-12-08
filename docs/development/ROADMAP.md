@@ -39,3 +39,7 @@ QA001A local: catálogo búsqueda>200, errores físicos de longitud y manejo asy
 ## QA001B — estabilización local
 
 QA001B: frontera Express de errores (53routers funcionales+health y middleware app), redacción de errores, validación acotada de esquema, búsquedas remotas en formularios, foco modal, ancho fundador y ayudaPOS estabilizados localmente. Texto operativo de cotización corregido; propuestas de privacidad/términos quedan sin aplicar. Pendientes QA001final: staging autorizado, revisión externa fiscal/Bold/infra, políticas contables/laborales/privacidad, modelos/costos IA, accesibilidad completa y recorridos parciales. Financiación/altas/créditos definitivos y proveedores reales siguen bloqueados; no ejecutar NOM004/FE002 ni autorizar producción por estos tests.
+
+## INT-002A — Preparación local completada; integración externa bloqueada
+
+Entregados guardas locales, ampliación de CI de validación, diseño dormido y runbooks. Pendiente antes de push: inventario externo de Git Apps/webhooks/preview builds/branch filters y autorización explícita. Pendiente antes de staging: modo remoto simulado seguro compatible con production, CORS específico, loader sintético remoto aprobado, recursos/secretos/storage aislados y CI remoto. No relajar guardas fiscales/IA. INT002 final y QA001 final siguen pendientes; FE002/NOM004 y aprobación fiscal/laboral/comercial/productiva fuera de alcance.

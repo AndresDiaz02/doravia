@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "mode": "remote-design",
+  "environment": "staging",
+  "provider_mode": "simulated",
+  "resources": {
+    "database_name": "doravia_staging",
+    "api_origin": "https://api.doravia-staging.example.invalid",
+    "erp_origin": "https://erp.doravia-staging.example.invalid",
+    "pos_origin": "https://pos.doravia-staging.example.invalid",
+    "landing_origin": "https://doravia-staging.example.invalid"
+  }
+}

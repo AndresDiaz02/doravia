@@ -57,3 +57,8 @@ Antes de una transferencia comprobar cuenta, cuota, privacidad efectiva del dest
 Mantener un manifiesto de recuperación con ID real de archivo Drive (distinto del ID de carpeta), URL observada, ruta/hash/tamaño originales, MIME binario, permisos antes/después, fecha, tamaño/hash de descarga independiente y CRC/manifiesto internos aplicables. Marcar por archivo pendiente/subido/no verificado/verificado/excluido; nunca sustituir un estado pendiente por éxito inferido. Una descarga temporal verificada puede usar SHM si las copias original y remota permanecen intactas. No incluir claves de recuperación ni material privado de autenticación.
 
 La autorización de transferencia no autoriza modificar originales, sobrescribir archivos de Drive preexistentes, publicar enlaces, retirar bundles ni borrar ZIP locales. Cada retirada requiere autorización posterior individual con ruta, SHA256, ID/destino externo verificado, fecha de la verificación y bloques potenciales. Conservar registros de fallos y restaurabilidad.
+
+
+## INT-002B — Staging explícito y entrega incremental (2026-12-09)
+
+Staging: trust anchor independiente, clave de firma fuera del API, JWT/cifrado/DB/storage propios; inventario sin leer valores de credenciales y rol sin DDL ni escritura fiscal. Egress de proceso complementario al firewall externo. No montar secretos reales, no confiar sólo en nombre/dominio. CORS exacto; proveedores, correo, contratación y pagos bloqueados.

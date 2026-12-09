@@ -1,0 +1,13 @@
+{
+  "permit": {
+    "version": 1,
+    "purpose": "empty-synthetic-staging-provisioning",
+    "database": {"host":"db.stage.example.invalid","port":5432,"name":"staging","role":"staging_operator","oid":"REQUIRED_ACTUAL_OID","owner":"staging_owner"},
+    "origins": {"api":"https://api.stage.example.invalid","erp":"https://erp.stage.example.invalid","pos":"https://pos.stage.example.invalid","landing":"https://stage.example.invalid"},
+    "directory": "/private/staging-instance",
+    "expires_at": "REQUIRED_UTC_EXPIRY_MAX_24_HOURS",
+    "nonce": "REQUIRED_RANDOM_NONCE_AT_LEAST_32_CHARACTERS",
+    "evidence": {"resource_separation_sha256":"REQUIRED_VERIFIED_EVIDENCE_SHA256","network_isolation_sha256":"REQUIRED_VERIFIED_EVIDENCE_SHA256","custody_review_sha256":"REQUIRED_VERIFIED_EVIDENCE_SHA256"}
+  },
+  "signature": "REQUIRED_ED25519_SIGNATURE_OVER_JSON_STRINGIFY_PERMIT"
+}

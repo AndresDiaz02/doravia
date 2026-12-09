@@ -56,3 +56,8 @@ OPS003C completó93archivos privados verificados mediante descarga completa, tam
 OPS003D adopta la modalidad incremental por actualización aditiva de los cinco protocolos, sin código funcional ni cambios comerciales. Estado al adoptar:0ZIP retirados; lista cerrada Z01–Z23 preparada y revalidada, pendiente de aprobación expresa posterior individual. No retirar bundles, repositorios, evidencias, informes, manifiestos, claves o documentación histórica.
 
 Después de cualquier retirada aprobada: medir recuperación real con df, verificar22bundles/Git/evidencias/referencias y recalcular presupuesto. INT002B permanece detenida hasta nueva instrucción y capacidad real suficiente. Push/PR/staging/producción mantienen autorizaciones y bloqueos propios.
+
+
+## INT-002B — Staging explícito y entrega incremental (2026-12-09)
+
+OPS003D: por autorización expresa posterior se retiraron23ZIP exactos de lista baac26575535b57e1e17066c40582cf558f1f6d0c5070ca50e7188c0ba2a41e4; recuperación df839757824bytes. Se conservaron22bundles, repositorio, evidencias y claves. Commit documental separado40635ac94f7e0bf946af1f43a217a711c87f9057. INT002B reanudada por autorización y capacidad suficiente: runtime staging simulado, identidad DB firmada, loader y frontend explícito. Push/CI/despliegue remoto aún pendientes de comprobaciones externas y autorización; INT002final no completada. FE002/NOM004, comercialización y producción siguen bloqueadas.

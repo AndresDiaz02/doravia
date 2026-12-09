@@ -9,7 +9,7 @@ export class ApiError extends Error {
 // El POS se publica en un subdominio independiente. Si no se configura la
 // variable durante el despliegue, "/api" apuntaría al propio POS en vez de al
 // backend, por lo que las ventas y los turnos fallarían silenciosamente.
-const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.trim() || "https://doravia-api.onrender.com";
+const BASE = import.meta.env.MODE === "staging" ? (import.meta.env.VITE_API_URL as string) : ((import.meta.env.VITE_API_URL as string | undefined)?.trim() || "https://doravia-api.onrender.com");
 const API_TIMEOUT_MS = 30_000;
 let refreshPromise: Promise<boolean> | null = null;
 

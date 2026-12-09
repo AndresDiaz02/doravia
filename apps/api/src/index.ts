@@ -1,3 +1,7 @@
+import{bootstrapRuntime}from'./runtime/bootstrap.js';
+import{executionEnvironment}from'./runtime/config.js';
+import{stagingMiddleware,corsAllowed}from'./runtime/http.js';
+await bootstrapRuntime();
 import { safeApplication, requestErrorHandler } from './lib/safe-router.js';
 import {requestContext,installConsolePrivacyGuard,logEvent,safeSentryEvent,safeSentryTransaction,errorCode}from'./ops/logging.js';
 import {healthRouter,observeHTTP,admission}from'./ops/http.js';
@@ -113,11 +117,12 @@ app.use(helmet({
 
 app.use(cors({
   origin: (origin, cb) => {
-    if (!origin || ALLOWED_ORIGINS.includes(origin) || PUBLIC_MARKETING_ORIGINS.includes(origin)) return cb(null, true);
-    cb(new Error(`Origin ${origin} no permitido por CORS`));
+    if (corsAllowed(origin,ALLOWED_ORIGINS,PUBLIC_MARKETING_ORIGINS)) return cb(null,true);
+    cb(new Error('CORS_ORIGIN_NOT_ALLOWED'));
   },
   credentials: true,
 }));
+app.use(stagingMiddleware);
 
 app.use("/api/ia", express.json({ limit: "10mb" })); // imágenes y PDFs
 app.use("/api/ai", express.json({ limit: "1500kb" })); // 1 MiB PNG + base64 envelope; gateway validates decoded bounds

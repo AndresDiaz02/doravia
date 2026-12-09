@@ -1,3 +1,4 @@
+import{executionEnvironment,requireVerifiedStaging}from'../runtime/config.js';
 import {subscriptionPolicy} from "../lib/subscription-policy.js";
 import { Resend } from "resend";
 import type { Factura, Cliente, Tenant } from "@workspace/db";
@@ -28,6 +29,7 @@ async function send(opts: {
   attachments?: { filename: string; content: Buffer; contentType: string }[];
   idempotencyKey?: string;
 }): Promise<{delivered:boolean;providerId?:string}> {
+  if(executionEnvironment()==='staging'){requireVerifiedStaging();return{delivered:false};}
   const client = getResend();
   if (!client) {
     console.warn(`[EMAIL] Resend no configurado — no se envió a ${opts.to}: ${opts.subject}`);

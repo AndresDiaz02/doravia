@@ -1,3 +1,4 @@
+import{executionEnvironment,boundStaging}from'../../runtime/config.js';
 import { db } from '@workspace/db';
 import { sql } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
@@ -11,6 +12,8 @@ export async function ensureAIRegistry() {
     });
 }
 export function requireSyntheticAI() {
+    if(executionEnvironment()==='staging'){boundStaging();return;}
+    if(process.env.DORAVIA_ENV==='production')throw Error('AI_REAL_MODELS_NOT_VALIDATED');
     let ok = false;
     try {
         const u = new URL(process.env.DATABASE_URL ?? '');

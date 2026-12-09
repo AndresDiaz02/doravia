@@ -1,3 +1,5 @@
+import{bootstrapRuntime,requireSimulatedWorker}from'../runtime/bootstrap.js';
+await bootstrapRuntime();requireSimulatedWorker('ai');
 import {installConsolePrivacyGuard,logEvent}from'../ops/logging.js';
 installConsolePrivacyGuard();
 /** Bounded local simulator worker. No cron or productive provider is enabled here. */

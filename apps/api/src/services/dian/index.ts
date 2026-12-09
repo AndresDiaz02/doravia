@@ -1,3 +1,4 @@
+import{executionEnvironment,requireVerifiedStaging}from'../../runtime/config.js';
 import type { DianProvider } from "./types.js";
 import { stubProvider }   from "./providers/stub.js";
 import { aliaddoProvider } from "./providers/aliaddo.js";
@@ -42,6 +43,7 @@ export function getDianConfigurationStatus(): { modo: DianModo; proveedor: strin
  * proveedor stub. Debe ejecutarse antes de aceptar tráfico HTTP.
  */
 export function assertDianConfiguration(): void {
+  if(executionEnvironment()==='staging'){requireVerifiedStaging();if(proveedorConfigurado()!=='stub'||process.env.DIAN_AMBIENTE==='1')throw new DianConfigurationError('STAGING_REAL_FISCAL_PROVIDER_FORBIDDEN');return;}
   if (!esDespliegueProduccion()) return;
 
   const { modo, proveedor } = getDianConfigurationStatus();

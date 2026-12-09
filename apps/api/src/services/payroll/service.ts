@@ -1,3 +1,4 @@
+import{executionEnvironment,boundStaging}from'../../runtime/config.js';
 import{latestRevision,effectiveNovelties,knownVacationUsage}from'./nom003/versions.js';
 import{calculateCandidate}from'./nom003/calculation.js';
 import{calculateReviewedPayroll,periodWindow,type ReviewedPeriod}from'./reviewed-calculation.js';
@@ -20,7 +21,7 @@ export async function payrollAccess(tx:FinancialTx,t:string,u:string,write=false
  const a=await lockedAccess(u,t,tx);if(a.role!=='admin'&&!(a.role==='contador'&&a.contable)||write&&a.role!=='admin')throw Error('PAYROLL_PERMISSION_REQUIRED');
  const e=await fiscalEntitlement(tx,t,'nomina');return {a,e};
 }
-export function payrollSynthetic(){if(!syntheticFiscalDatabase()||process.env.NOM001_ALLOW_SYNTHETIC!=='true')throw Error('NOM001_LABOUR_ACCOUNTING_REVIEW_REQUIRED');}
+export function payrollSynthetic(){if(executionEnvironment()==='staging'){boundStaging();return;}if(!syntheticFiscalDatabase()||process.env.NOM001_ALLOW_SYNTHETIC!=='true')throw Error('NOM001_LABOUR_ACCOUNTING_REVIEW_REQUIRED');}
 async function event(tx:FinancialTx,t:string,u:string,id:string,type:string){await tx.execute(sql`INSERT INTO nom001_events(tenant_id,actor_id,subject_id,event) VALUES(${t}::uuid,${u}::uuid,${id}::uuid,${type})`);}
 export async function mutate<T extends {id:string}>(t:string,u:string,eventName:string,key:string,body:unknown,fn:(tx:FinancialTx)=>Promise<T>){if(typeof key!=='string'||key.length<8)throw Error('PAYROLL_INTENT_REQUIRED');await db.transaction(tx=>payrollAccess(tx,t,u,true));return financialOperation(t,'nom001:'+eventName,key,{actor:u,body},async tx=>{await payrollAccess(tx,t,u,true);payrollSynthetic();return fn(tx);});}
 export async function createPolicy(t:string,u:string,policy:PayrollPolicy,key:string){validatePolicy(policy);return mutate(t,u,'policy',key,policy,async tx=>{const overlap=await tx.execute(sql`SELECT id FROM nom001_policies WHERE tenant_id=${t}::uuid AND valid_from<=${policy.to}::date AND valid_to>=${policy.from}::date`);if(overlap.length)throw Error('PAYROLL_POLICY_OVERLAP');const [r]=await tx.execute(sql`INSERT INTO nom001_policies(tenant_id,version,valid_from,valid_to,definition) VALUES(${t}::uuid,${policy.version},${policy.from}::date,${policy.to}::date,${JSON.stringify(policy)}::jsonb) RETURNING id`);await event(tx,t,u,String(r.id),'synthetic_policy_created');return {id:String(r.id)};});}

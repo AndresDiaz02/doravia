@@ -5,6 +5,7 @@ import * as schema from "./schema/index.js";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
+if(process.env.DORAVIA_ENV==='staging'&&!process.env.DATABASE_URL)throw Error('STAGING_DATABASE_CONFIGURATION_REQUIRED');
 // Carga .env si DATABASE_URL no está en el entorno
 if (!process.env.DATABASE_URL) {
   const roots = [

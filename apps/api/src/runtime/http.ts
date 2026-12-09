@@ -1,0 +1,6 @@
+import type{RequestHandler}from'express';import{executionEnvironment,requireVerifiedStaging}from'./config.js';
+export function corsAllowed(o:string|undefined,configured:string[],marketing:string[]){if(executionEnvironment()==='staging'){const b=requireVerifiedStaging();return !o||[b.origins.erp,b.origins.pos,b.origins.landing].includes(o);}return !o||configured.includes(o)||marketing.includes(o);}
+export const stagingMiddleware:RequestHandler=(req,res,next)=>{if(executionEnvironment()!=='staging')return next();const b=requireVerifiedStaging();res.setHeader('X-Doravia-Environment','staging');res.setHeader('X-Doravia-Simulated','true');res.setHeader('Cache-Control','no-store');
+ if(req.path==='/api/runtime/status')return void res.json({environment:'staging',simulated:true,certified:false,commercial_authorized:false,fiscal_authorized:false,workers:b.workers});
+ if(/^\/api\/(?:pagos|propuestas)(?:\/|$)/.test(req.path)||/^\/api\/auth\/(?:register|checkout)/.test(req.path)||/^\/api\/contadores\/register/.test(req.path))return void res.status(503).json({error:'Operación externa o contratación no disponible en staging.',code:'STAGING_EXTERNAL_OR_COMMERCIAL_OPERATION_BLOCKED',simulated:true});
+ next();};

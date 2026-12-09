@@ -51,3 +51,8 @@ Antes de cada etapa estimar consumo pico: cambios de código, dependencias regen
 SHM sólo alberga runtime, dependencias regenerables, PostgreSQL sintético y clones recreables. Los únicos originales, logs persistentes, entregables, manifiestos y claves de recuperación nunca se trasladan a almacenamiento volátil. Si la capacidad es insuficiente, detener la operación afectada conservando el estado.
 
 Referencia inicial de presupuesto: mantener al menos64MiB de reserva libre durante el pico, ampliable según tarea; no es un límite universal. Runtime/dependencias y descargas temporales de verificación son regenerables; estas últimas sólo pueden usar SHM si original y copia externa permanecen intactos. No instalar/reconstruir durante auditorías que lo prohíban. Reanudar otra tarea requiere instrucción nueva y capacidad comprobada.
+
+
+## INT-002B — Staging explícito y entrega incremental (2026-12-09)
+
+Usar propósito DORAVIA_ENV independiente de NODE_ENV. Staging optimizado exige manifest firmado, prueba DB y fixture exclusivo; no seeds/migraciones al arrancar API. Provisionamiento remoto sólo mediante autorización específica firmada y evidencia externa; no flags de bypass. Ver docs/INT-002B-STAGING-RUNTIME.md.

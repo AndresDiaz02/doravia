@@ -52,3 +52,15 @@ No usar este procedimiento como despliegue staging: el arranque production,
 CORS y compatibilidad de motores simulados remotos siguen pendientes. Consultar
 docs/INT-002A-STAGING-READINESS.md y los runbooks entregados antes de cualquier
 paso externo, que requiere autorización adicional.
+
+## INT002B: procedimiento independiente, sin retirar el bloqueo INT002A
+
+El perfil remote-design anterior sigue dormido y devuelve exit2. INT002B añade
+runtime staging explícito compatible con NODE_ENV=production, binding firmado,
+verificación DB y loader de autorización específica. Ver
+[documentación](../../docs/INT-002B-STAGING-RUNTIME.md). Las nuevas plantillas
+runtime-bindings.env.example y provision-permit.json.example son referencias
+inválidas hasta configuración y revisión humana; no activan hosting ni proveedores.
+Nunca usar un manifest autofirmado como prueba de aislamiento externo. El trust
+anchor debe aprobarse independientemente de quien configura el API. No copiar
+secretos del operador al proceso de aplicación ni al entorno de build.

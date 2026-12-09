@@ -36,3 +36,24 @@ QA001B: error de petición recuperable se clasifica sin SQL/params/credenciales;
 ## INT-002A — Aislamiento previo a integración
 
 Staging requiere DB, roles, JWT/cifrado, storage, backups, frontend/API, dominios y secrets propios, sin env groups productivos. Proveedores fiscales, Bold, IA y correo reales ausentes; crons y webhooks deshabilitados. Sólo VITE_API_URL/VITE_ERP_URL/VITE_POS_URL públicos en builds. Guardas locales rechazan destinos remotos, claves externas, NODE_OPTIONS heredado y dotenv no revisados (inventario de nombres). No inspeccionar ni imprimir secretos reales. Credenciales persistidas requieren procedimiento sintético específico; el wrapper no arranca API/worker ni certifica esos datos.
+
+
+## OPS-003D — Protocolo incremental adoptado (2026-12-09)
+
+Adoptado por autorización expresa del apartado3 de OPS003D. Se conservan íntegros los antecedentes. Para futuras entregas esta sección prevalece sólo sobre las instrucciones históricas de empaquetado acumulativo; no sustituye controles de seguridad, QA, recuperación o autorización.
+
+### Custodia de respaldos históricos
+
+Todo archivo histórico se trata como código y evidencia privados. Revisar metadatos, rutas de extracción, patrones de secretos, material binario y procedencia antes de exportar. No afirmar ausencia de secretos sólo por regex, archivos .env excluidos o uso de datos sintéticos. Credenciales de fixtures nunca se reutilizan como secretos operativos. No modificar históricos para sanearlos sin una tarea autorizada; si aparece una credencial real, bloquear su exportación ordinaria y preparar tratamiento privado autorizado sin imprimirla.
+
+No publicar backups ni crear enlaces anyone-with-link. Mantener Google Drive u otro destino con acceso restringido y verificar permisos efectivos/inherencia antes de subir. Claves de backups, credenciales operativas, tokens de sesión y material privado de recuperación se custodian aparte, mediante canal privado autorizado; nunca se añaden al ZIP general. Las claves de backups cifrados no pueden descartarse aunque el archivo cifrado pase SHA256.
+
+Toda retirada local exige lista cerrada individualizada y aprobación expresa posterior para IDs/rutas/hashes concretos. Revalidar identidad, tamaño, hash, acceso y respaldo inmediatamente antes de actuar. Operar sólo por archivo exacto aprobado: sin recursión, comodines ni limpieza indiscriminada. Discrepancias excluyen el archivo afectado. No retirar bundles originales, repositorios, evidencias individuales, informes, manifiestos, claves ni documentación histórica.
+
+### Precisiones de custodia y trazabilidad adoptadas
+
+Antes de una transferencia comprobar cuenta, cuota, privacidad efectiva del destino y capacidad binaria. Una herramienta de perfil no acredita cuota. Ausencia de un campo no equivale a ilimitado, cero uso o permiso concedido. Si la cuota no está expuesta, requerir evidencia de la cuenta proporcionada por el propietario antes de subir archivos.
+
+Mantener un manifiesto de recuperación con ID real de archivo Drive (distinto del ID de carpeta), URL observada, ruta/hash/tamaño originales, MIME binario, permisos antes/después, fecha, tamaño/hash de descarga independiente y CRC/manifiesto internos aplicables. Marcar por archivo pendiente/subido/no verificado/verificado/excluido; nunca sustituir un estado pendiente por éxito inferido. Una descarga temporal verificada puede usar SHM si las copias original y remota permanecen intactas. No incluir claves de recuperación ni material privado de autenticación.
+
+La autorización de transferencia no autoriza modificar originales, sobrescribir archivos de Drive preexistentes, publicar enlaces, retirar bundles ni borrar ZIP locales. Cada retirada requiere autorización posterior individual con ruta, SHA256, ID/destino externo verificado, fecha de la verificación y bloques potenciales. Conservar registros de fallos y restaurabilidad.

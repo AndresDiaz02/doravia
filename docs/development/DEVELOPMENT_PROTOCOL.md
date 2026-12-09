@@ -38,3 +38,16 @@ QA001B: usar safe-router Router en nuevas rutas Express4 y safeApplication en ap
 Antes de publicar cualquier rama, verificar las automatizaciones GitHub/Cloudflare/Render/Netlify en sus paneles, sin suponer que un workflow manual impide deploys por Git Apps. Requiere aprobación externa documentada y autorización separada de push/PR. Los refs cacheados no prueban el estado remoto. No reaplicar PR3–7 ya incorporados ni integrar PR1.
 
 Usar scripts/staging/preflight.mjs sólo para preparación local sintética; remote-design permanece bloqueado. Las plantillas *.example no se aplican. El wrapper no intercepta comandos directos ni prueba aislamiento de servicios. No falsear NODE_ENV ni usar túneles para eludir restricciones loopback. Ver docs/INT-002A-STAGING-READINESS.md.
+
+
+## OPS-003D — Protocolo incremental adoptado (2026-12-09)
+
+Adoptado por autorización expresa del apartado3 de OPS003D. Se conservan íntegros los antecedentes. Para futuras entregas esta sección prevalece sólo sobre las instrucciones históricas de empaquetado acumulativo; no sustituye controles de seguridad, QA, recuperación o autorización.
+
+### Presupuesto y continuidad incremental
+
+Antes de cada etapa estimar consumo pico: cambios de código, dependencias regenerables, logs, evidencias, builds, base sintética, clon independiente, bundle actual y un único ZIP incremental, manteniendo reserva libre explícita. Las estimaciones se ajustan a tamaños medidos; no contar compresión o liberación de bloques como garantizadas. Evitar duplicación física de evidencias anteriores: registrar su referencia/hash y procedencia. No sustituir los originales de evidencia por enlaces rotos.
+
+SHM sólo alberga runtime, dependencias regenerables, PostgreSQL sintético y clones recreables. Los únicos originales, logs persistentes, entregables, manifiestos y claves de recuperación nunca se trasladan a almacenamiento volátil. Si la capacidad es insuficiente, detener la operación afectada conservando el estado.
+
+Referencia inicial de presupuesto: mantener al menos64MiB de reserva libre durante el pico, ampliable según tarea; no es un límite universal. Runtime/dependencias y descargas temporales de verificación son regenerables; estas últimas sólo pueden usar SHM si original y copia externa permanecen intactos. No instalar/reconstruir durante auditorías que lo prohíban. Reanudar otra tarea requiere instrucción nueva y capacidad comprobada.

@@ -43,3 +43,16 @@ QA001B: frontera Express de errores (53routers funcionales+health y middleware a
 ## INT-002A — Preparación local completada; integración externa bloqueada
 
 Entregados guardas locales, ampliación de CI de validación, diseño dormido y runbooks. Pendiente antes de push: inventario externo de Git Apps/webhooks/preview builds/branch filters y autorización explícita. Pendiente antes de staging: modo remoto simulado seguro compatible con production, CORS específico, loader sintético remoto aprobado, recursos/secretos/storage aislados y CI remoto. No relajar guardas fiscales/IA. INT002 final y QA001 final siguen pendientes; FE002/NOM004 y aprobación fiscal/laboral/comercial/productiva fuera de alcance.
+
+
+## OPS-003D — Protocolo incremental adoptado (2026-12-09)
+
+Adoptado por autorización expresa del apartado3 de OPS003D. Se conservan íntegros los antecedentes. Para futuras entregas esta sección prevalece sólo sobre las instrucciones históricas de empaquetado acumulativo; no sustituye controles de seguridad, QA, recuperación o autorización.
+
+### Archivo verificado y continuidad pendiente
+
+OPS003C completó93archivos privados verificados mediante descarga completa, tamaño/SHA256:23ZIP originales,22bundles y48documentos/manifiestos/cierre. Los23ZIP pasan CRC y se comprobaron3578hashes internos. Esta prueba de fidelidad de bytes no es una nueva restauración operacional. Las claves de recuperación permanecen bajo custodia separada. El ZIP originalCOM002 sigue sin declararse recuperado.
+
+OPS003D adopta la modalidad incremental por actualización aditiva de los cinco protocolos, sin código funcional ni cambios comerciales. Estado al adoptar:0ZIP retirados; lista cerrada Z01–Z23 preparada y revalidada, pendiente de aprobación expresa posterior individual. No retirar bundles, repositorios, evidencias, informes, manifiestos, claves o documentación histórica.
+
+Después de cualquier retirada aprobada: medir recuperación real con df, verificar22bundles/Git/evidencias/referencias y recalcular presupuesto. INT002B permanece detenida hasta nueva instrucción y capacidad real suficiente. Push/PR/staging/producción mantienen autorizaciones y bloqueos propios.

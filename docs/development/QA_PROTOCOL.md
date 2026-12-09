@@ -41,3 +41,24 @@ QA001B: conservar64 fuentes de pruebas heredadas byte a byte y1665casos. Entrega
 ## INT-002A — Validación de preparación
 
 Preservar 1711 pruebas heredadas y añadir regresiones de bloqueo de configuración. Diferenciar exit esperado de guard fallido y regresión real. Usar PostgreSQL16 exclusivo por suite y lock de ejecución; conservar rechazos por lock, logs fallidos y finales. Comparar todas las tablas aplicables y definiciones al restaurar, con alcance poblado del fixture explícito. Validar Node22/pnpm11.13.1/frozen install, typechecks, Node contracts, landing offline, builds y migraciones repetidas. CI remoto sólo puede declararse aprobado con URLs/SHA/resultados realmente ejecutados.
+
+
+## OPS-003D — Protocolo incremental adoptado (2026-12-09)
+
+Adoptado por autorización expresa del apartado3 de OPS003D. Se conservan íntegros los antecedentes. Para futuras entregas esta sección prevalece sólo sobre las instrucciones históricas de empaquetado acumulativo; no sustituye controles de seguridad, QA, recuperación o autorización.
+
+### Verificación de respaldo y restaurabilidad
+
+Para una copia externa verificar archivo binario sin conversión, nombre, tamaño, SHA256 y CRC del ZIP tras descarga independiente. Contrastar cada entrada aplicable con el manifiesto de la entrega. El checksum confirma igualdad; no acredita por sí solo seguridad ni restaurabilidad.
+
+En una operación autorizada independiente, clonar el bundle completo en directorio vacío y ejecutar git fsck --full, comprobar SHA/refs y archivos. Para bases cifradas probar recuperación en PostgreSQL16 sintético exclusivo con la clave por canal separado; registrar migraciones, tablas/definiciones/journal y límites de la evidencia. Nunca restaurar a producción ni ejecutar automáticamente código, scripts o migraciones extraídos. Conservar fallos y no declarar completo lo no ejecutado.
+
+Después de una retirada individual autorizada: medir df antes/después, verificar22bundles originales o el inventario vigente, ejecutar git fsck, comprobar conservación de evidencias/historial y referencias externas y recalcular presupuesto. st_blocks sólo es potencial, no recuperación medida. Distinguir permisos actuales, descargas históricas verificadas, metadatos de manifiestos sin hashes y recuperación operacional. No ejecutar suites/builds/migraciones en auditorías que los prohíban ni presentar resultados heredados como nuevos.
+
+### Precisiones de custodia y trazabilidad adoptadas
+
+Antes de una transferencia comprobar cuenta, cuota, privacidad efectiva del destino y capacidad binaria. Una herramienta de perfil no acredita cuota. Ausencia de un campo no equivale a ilimitado, cero uso o permiso concedido. Si la cuota no está expuesta, requerir evidencia de la cuenta proporcionada por el propietario antes de subir archivos.
+
+Mantener un manifiesto de recuperación con ID real de archivo Drive (distinto del ID de carpeta), URL observada, ruta/hash/tamaño originales, MIME binario, permisos antes/después, fecha, tamaño/hash de descarga independiente y CRC/manifiesto internos aplicables. Marcar por archivo pendiente/subido/no verificado/verificado/excluido; nunca sustituir un estado pendiente por éxito inferido. Una descarga temporal verificada puede usar SHM si las copias original y remota permanecen intactas. No incluir claves de recuperación ni material privado de autenticación.
+
+La autorización de transferencia no autoriza modificar originales, sobrescribir archivos de Drive preexistentes, publicar enlaces, retirar bundles ni borrar ZIP locales. Cada retirada requiere autorización posterior individual con ruta, SHA256, ID/destino externo verificado, fecha de la verificación y bloques potenciales. Conservar registros de fallos y restaurabilidad.

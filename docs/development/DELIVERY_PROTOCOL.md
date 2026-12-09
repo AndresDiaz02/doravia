@@ -38,3 +38,30 @@ QA001B: verificar20bundles previos y entregar21incluido el nuevo. Conservar logs
 ## INT-002A — Entrega y aprobaciones
 
 Conservar los21 bundles previos y todos sus hashes, generar bundle completo nuevo con clon independiente/fsck y ZIP verificable, sin secretos. Mantener originales en almacenamiento persistente; SHM sólo runtime/test DB/clon regenerables. No declarar recuperado el ZIP original COM002. Separar GO preparación local, push remoto, staging y producción. Documentar aprobación A1 automatizaciones, A2 push/PR, A3 CI, A4 recursos/datos/compatibilidad, A5 deploy staging, A6 recuperación, A7 proceso productivo independiente. Una guía futura no otorga autorización.
+
+
+## OPS-003D — Protocolo incremental adoptado (2026-12-09)
+
+Adoptado por autorización expresa del apartado3 de OPS003D. Se conservan íntegros los antecedentes. Para futuras entregas esta sección prevalece sólo sobre las instrucciones históricas de empaquetado acumulativo; no sustituye controles de seguridad, QA, recuperación o autorización.
+
+### Entrega incremental de evidencias y bundle completo
+
+A partir de la adopción de este protocolo, cada etapa entrega un bundle Git COMPLETO y verificable de su revisión actual, las evidencias NUEVAS, informe Markdown y HTML, DELIVERY.json, manifiesto histórico y SHA256. El ZIP de la etapa sólo incluye ese bundle actual y esas evidencias nuevas. No reincorpora físicamente bundles, ZIP ni directorios históricos. Incremental describe el paquete de evidencias, no implica un bundle Git dependiente de etapas anteriores.
+
+DELIVERY.json identifica esquema de entrega, SHA/base/rama, bundle completo y sus refs, hashes/tamaños, resultados realmente ejecutados y ubicaciones de los anteriores. El manifiesto histórico enumera todos los bundles y archivos de entrega, incluidos sus SHA256, tamaño, ubicación local original y ubicaciones externas verificadas. El hash del ZIP se entrega fuera del propio ZIP. Si el manifiesto contiene el hash de una entrega que lo incluye, publicar esa actualización como sidecar externo para evitar autorreferencia.
+
+Un manifiesto, enlace o estado upload-completed no equivale a respaldo. Estado externo empieza no_verificado. Sólo se marca verificado tras readback de metadatos, descarga independiente y comparación SHA256, lectura íntegra del ZIP y revisión de su manifiesto. Un archivo ausente o inaccesible bloquea la afirmación de recuperación histórica completa.
+
+Mantener los originales históricos sin reempaquetar, modificar ni eliminar. Toda retirada local requiere respaldo externo privado verificado y autorización posterior individual, con ruta, hash, tamaño, destino y estimación de bloques recuperables. La copia externa y su verificación no autorizan el borrado. No declarar recuperado el ZIP original COM002; identificar por separado su contenido recuperado.
+
+Cada futura entrega contiene: bundle completo actual, evidencias nuevas, informe Markdown, informe HTML móvil, DELIVERY.json, manifiesto histórico de recuperación, ZIP incremental y SHA256 externo. No incorporar físicamente todos los bundles ni ZIP históricos en nuevos paquetes. No retirar nuevas entregas locales automáticamente.
+
+Ancla privada OPS003C: https://drive.google.com/file/d/13ytkCZsDoqAuvHYOwiYH-jYUr7TCV7PW/view?usp=drivesdk ; SHA256:5a7ccfceac01c9916ae42eced3e328335a706a15e1fa29d42aed6fa0ec37be92. Carpeta: https://drive.google.com/drive/folders/1Z6KqqurKYXRGouEsiG7QuWLJeFEdwHq3 . Mantener acceso privado y verificación de integridad/recuperación; el índice no reemplaza los archivos ni claves separadas.
+
+### Precisiones de custodia y trazabilidad adoptadas
+
+Antes de una transferencia comprobar cuenta, cuota, privacidad efectiva del destino y capacidad binaria. Una herramienta de perfil no acredita cuota. Ausencia de un campo no equivale a ilimitado, cero uso o permiso concedido. Si la cuota no está expuesta, requerir evidencia de la cuenta proporcionada por el propietario antes de subir archivos.
+
+Mantener un manifiesto de recuperación con ID real de archivo Drive (distinto del ID de carpeta), URL observada, ruta/hash/tamaño originales, MIME binario, permisos antes/después, fecha, tamaño/hash de descarga independiente y CRC/manifiesto internos aplicables. Marcar por archivo pendiente/subido/no verificado/verificado/excluido; nunca sustituir un estado pendiente por éxito inferido. Una descarga temporal verificada puede usar SHM si las copias original y remota permanecen intactas. No incluir claves de recuperación ni material privado de autenticación.
+
+La autorización de transferencia no autoriza modificar originales, sobrescribir archivos de Drive preexistentes, publicar enlaces, retirar bundles ni borrar ZIP locales. Cada retirada requiere autorización posterior individual con ruta, SHA256, ID/destino externo verificado, fecha de la verificación y bloques potenciales. Conservar registros de fallos y restaurabilidad.

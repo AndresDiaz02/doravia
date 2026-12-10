@@ -2,12 +2,13 @@ import { db } from '@workspace/db';
 import { sql } from 'drizzle-orm';
 import type { FiscalDocument, FiscalProvider, FiscalResult } from './contracts.js';
 import { identifierForKind } from './contracts.js';
+import{fiscalProviderProfile}from'@workspace/shared';
 import { requireSyntheticFiscal } from './safety.js';
 /** No live HTTP method is enabled until FE002 verifies transport, acceptance,
  * lookup identity, evidence URLs/auth and idempotency. Existing Plemsi helpers
  * remain for historical mocked fixtures; their ok flag is not fiscal proof. */
-export class PlemsiFiscalProvider implements FiscalProvider {
-    readonly name = 'plemsi';
+export class UnverifiedFiscalProvider implements FiscalProvider {
+    constructor(readonly name:string){fiscalProviderProfile(name);}
     readonly simulated = false;
     readonly capabilities = { send: false, lookup: false, idempotentSend: false, evidence: false, webhook: false, verifiedContract: false };
     async validateConfiguration(_d: FiscalDocument) { throw Error('FE002_PROVIDER_CONTRACT_REQUIRED'); }
@@ -20,6 +21,7 @@ export class PlemsiFiscalProvider implements FiscalProvider {
         source_key: string;
     }[]> { throw Error('FE002_EVIDENCE_CONTRACT_REQUIRED'); }
 }
+export class PlemsiFiscalProvider extends UnverifiedFiscalProvider{constructor(){super('plemsi');}}
 export class SimulatedFiscalProvider implements FiscalProvider {
     readonly name = 'simulated';
     readonly simulated = true;
@@ -54,4 +56,4 @@ export class SimulatedFiscalProvider implements FiscalProvider {
     async lookup(d: FiscalDocument) { await this.validateConfiguration(d); const [r] = await db.execute(sql `SELECT result FROM fe001_simulated_remote WHERE tenant_id=${d.tenant_id}::uuid AND document_id=${d.id}::uuid AND payload_hash=${d.payload_hash}`); return r?.result as FiscalResult ?? { outcome: 'unknown', provider: this.name, identity: d.id, payload_hash: d.payload_hash, error_code: 'SIMULATED_NOT_FOUND_NOT_PERMISSION_TO_RESEND' }; }
     async evidence(d: FiscalDocument) { await this.validateConfiguration(d); return [{ type: 'application/xml', content: `<Simulation validFiscalDocument="false" identity="${d.id}" hash="${d.payload_hash}" number="${d.number}"/>`, source_key: 'SIM-XML-' + d.id }]; }
 }
-export function fiscalProvider(d: FiscalDocument): FiscalProvider { return d.provider === 'simulated' ? new SimulatedFiscalProvider() : new PlemsiFiscalProvider(); }
+export function fiscalProvider(d: FiscalDocument): FiscalProvider { fiscalProviderProfile(d.provider);return d.provider==='simulated'?new SimulatedFiscalProvider():d.provider==='plemsi'?new PlemsiFiscalProvider():new UnverifiedFiscalProvider(d.provider); }

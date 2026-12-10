@@ -70,3 +70,8 @@ La autorización de transferencia no autoriza modificar originales, sobrescribir
 ## INT-002B — Staging explícito y entrega incremental (2026-12-09)
 
 INT002B usa ZIP incremental con bundle completo actual, evidencias nuevas, informes y DELIVERY/manifest histórico; no reincluir22bundles anteriores ni23ZIP archivados. Nunca incluir archivos privados del fixture, JWT, contraseñas, claves de firma/backup. Conservar índice Drive y autorizaciones de retirada; hashZIP externo y clon/fsck independientes.
+
+
+## FE-002 — Contratos fiscales multiproveedor locales
+
+Reutilizar FE001/COM002/FIN001-002 e INT002B; proveedor desconocido falla, capacidades externas no documentadas permanecen bloqueadas. Configuración candidata versionada no activa emisión; credenciales reales y production no se admiten. Conservar siete recursos históricos, dos ajustes nuevos sólo declarados; sin cupos prestados. Probar autorización vigente, concurrencia, cifrado sintético y costos NULL. Conservar evidencias fallidas y entrega incremental; no publicar claves ni volver a empaquetar bundles históricos. INT002 remoto sigue aplazado; NOM004 y COM003 no iniciadas. Ver docs/FE-002-PROVIDER-INTEGRATION.md.

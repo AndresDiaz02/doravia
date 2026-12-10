@@ -1,3 +1,4 @@
+import{assertProviderOperation,safeFiscalResult}from'./provider-validation.js';
 import { db } from '@workspace/db';
 import { sql } from 'drizzle-orm';
 import { randomUUID, createHmac, timingSafeEqual } from 'node:crypto';
@@ -97,7 +98,7 @@ export async function recoverExpiredFiscalLeases(tenant?: string, providerOf = f
         });
     return count;
 }
-function safeResult(d: FiscalDocument, r: FiscalResult): FiscalResult { return { outcome: r.outcome, provider: r.provider, identity: r.identity, payload_hash: r.payload_hash, ...(r.reference ? { reference: r.reference.slice(0, 250) } : {}), ...(r.identifiers ? { identifiers: Object.fromEntries(Object.entries(r.identifiers).filter(([k, v]) => ['CUFE', 'CUDE', 'CUDS', 'CUNE'].includes(k) && typeof v === 'string').map(([k, v]) => [k, String(v).slice(0, 256)])) } : {}), ...(r.proof ? { proof: { verified: r.proof.verified === true, simulated: r.proof.simulated === true, receipt: String(r.proof.receipt ?? '').slice(0, 250) } } : {}) }; }
+function safeResult(_d:FiscalDocument,r:FiscalResult){return safeFiscalResult(r);}
 async function saveEvidence(tx: FinancialTx, d: FiscalDocument, key: string, type: string, content: string) {
     if (Buffer.byteLength(content) > 1024 * 1024)
         throw Error('FISCAL_EVIDENCE_SIZE_REVIEW_REQUIRED');
@@ -137,7 +138,7 @@ async function applyObservation(tx: FinancialTx, d: FiscalDocument, result: Fisc
             await fiscalJob(tx, d, 'effects');
         return;
     }
-    if (r.outcome === 'rejected' && r.proof?.verified && r.proof.simulated === d.simulated && r.reference && provider.capabilities.verifiedContract) {
+    if (r.outcome === 'rejected' && r.proof?.verified && r.proof.simulated === d.simulated && r.proof.receipt && r.reference && provider.simulated === d.simulated && provider.capabilities.verifiedContract) {
         if (d.state === 'manual_review')
             await fiscalState(tx, d, 'confirmation_pending');
         await tx.execute(sql `UPDATE fe001_documents SET fiscal_status='rejected',external_reference=${r.reference},normalized_result=${JSON.stringify(r)}::jsonb WHERE tenant_id=${d.tenant_id}::uuid AND id=${d.id}::uuid`);
@@ -212,6 +213,7 @@ export async function processFiscalClaim(c: FiscalClaim, options: FiscalWorkerOp
     const provider = providerOf(d);
     if (c.action === 'effects') {
         try {
+            if(provider.capabilities.evidence)assertProviderOperation(provider,d,'evidence');
             const recoveredEvidence = provider.capabilities.evidence ? await provider.evidence(d) : [];
             return await db.transaction(async (tx) => {
                 const doc = await lockDoc(tx, c.tenant_id, c.document_id);
@@ -254,12 +256,15 @@ export async function processFiscalClaim(c: FiscalClaim, options: FiscalWorkerOp
     // No PostgreSQL transaction is open during send/lookup/evidence retrieval.
     try {
         if (c.action === 'reconcile') {
+            assertProviderOperation(provider,d,'lookup');
             if (!provider.capabilities.lookup)
                 throw Error('LOOKUP_UNVERIFIED');
             result = await provider.lookup(d);
         }
-        else
+        else {
+            assertProviderOperation(provider,d,'send');
             result = await provider.send(d, await provider.prepare(d, JSON.parse(decrypt(d.payload_encrypted))));
+        }
     }
     catch {
         result = { outcome: 'transport_error', provider: d.provider, identity: d.id, payload_hash: d.payload_hash };
@@ -274,6 +279,7 @@ export async function processFiscalClaim(c: FiscalClaim, options: FiscalWorkerOp
     }[] = [];
     if (result.outcome === 'accepted' && hasAcceptanceEvidence(d, result) && provider.capabilities.evidence) {
         try {
+            assertProviderOperation(provider,d,'evidence');
             evidence = await provider.evidence(d);
         }
         catch { /* receipt remains durable; evidence recovery is explicitly reported */ }

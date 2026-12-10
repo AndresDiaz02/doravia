@@ -1,3 +1,4 @@
+import{fiscalProviderCatalogue,providerConfiguration,configureProviderCandidate,fiscalQuotaSummary}from'../services/fiscal/provider-config.js';
 import {payrollAccess} from '../services/payroll/service.js';
 import { type Request, type Response, type NextFunction } from "express";
 import { Router } from "../lib/safe-router.js";
@@ -27,10 +28,14 @@ router.use('/documentos/:id',async(req,res,next)=>{if(!/^[0-9a-f]{8}-[0-9a-f]{4}
 // New fiscal mutations never inherit legacy clients' missing-key exception.
 router.use((req, res, next) => {
     const key = req.header('Idempotency-Key');
-    if (['POST', 'PATCH', 'DELETE'].includes(req.method) && (!key || key.length < 8 || key.length > 200))
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && (!key || key.length < 8 || key.length > 200))
         return res.status(428).json({ code: 'FISCAL_INTENT_REQUIRED', error: 'Conserva una clave idempotente por intención fiscal.' });
     next();
 });
+router.get('/proveedores',(_req,res)=>res.json({providers:fiscalProviderCatalogue(),real_emission_enabled:false}));
+router.get('/proveedores/configuracion',async(req,res,next)=>{try{return res.json(await providerConfiguration(req.tenantId,req.userId));}catch{return res.status(403).json({code:'FISCAL_CONFIG_PERMISSION_REQUIRED'});}});
+router.post('/proveedores/configuracion',financialProtocol,async(req,res)=>{try{return res.json(await configureProviderCandidate(req.tenantId,req.userId,req.body));}catch{return res.status(409).json({code:'FISCAL_PROVIDER_CONFIG_REVIEW_REQUIRED',error:'Revisa permisos, versión y configuración candidata. No se habilitó emisión real.'});}});
+router.get('/cupos',async(req,res,next)=>{try{return res.json(await fiscalQuotaSummary(req.tenantId));}catch(e){next(e);}});
 router.get('/configuracion', async (req, res, next) => {
     try {
         const [s] = await db.execute(sql `SELECT provider,enabled,simulated FROM fe001_settings WHERE tenant_id=${req.tenantId}::uuid`);

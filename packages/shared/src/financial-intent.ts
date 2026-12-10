@@ -3,7 +3,7 @@ export interface IntentStorage {
     setItem(key: string, value: string): void;
     removeItem(key: string): void;
 }
-export function isFinancialMutation(path: string, method: string) { return ['POST', 'PATCH', 'DELETE'].includes(method) && /^\/api\/(?:nomina\/(?:integridad(?:\/|$)|periodos$)|ai\/|ia\/|soporte\/chat$|fundador\/ia$|fiscal\/(?:facturas|documentos)(?:\/|$)|pos\/(?:ventas|fiados|gastos-caja|devoluciones)(?:\/|$)|inventario\/(?:entrada|salida|ajuste|recibir-lote|valoracion|traslado|devolucion-fisica)(?:\/|$)|gastos(?:\/[^/]+(?:\/pagar)?)?$|contabilidad\/asientos(?:\/|$)|activos-fijos\/[^/]+\/calcular-depreciacion$|facturas(?:$|\/[^/]+\/marcar-pagada$)|notas-(?:credito|debito)\/factura\/|ensamble\/)/.test(path.split('?')[0]); }
+export function isFinancialMutation(path: string, method: string) { return ['POST', 'PATCH', 'DELETE'].includes(method) && /^\/api\/(?:nomina\/(?:integridad(?:\/|$)|periodos$)|ai\/|ia\/|soporte\/chat$|fundador\/ia$|fiscal\/(?:facturas|documentos|proveedores\/configuracion)(?:\/|$)|pos\/(?:ventas|fiados|gastos-caja|devoluciones)(?:\/|$)|inventario\/(?:entrada|salida|ajuste|recibir-lote|valoracion|traslado|devolucion-fisica)(?:\/|$)|gastos(?:\/[^/]+(?:\/pagar)?)?$|contabilidad\/asientos(?:\/|$)|activos-fijos\/[^/]+\/calcular-depreciacion$|facturas(?:$|\/[^/]+\/marcar-pagada$)|notas-(?:credito|debito)\/factura\/|ensamble\/)/.test(path.split('?')[0]); }
 function canonical(value: unknown): unknown {
     if (Array.isArray(value))
         return value.map(canonical);

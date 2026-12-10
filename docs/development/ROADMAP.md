@@ -61,3 +61,8 @@ Después de cualquier retirada aprobada: medir recuperación real con df, verifi
 ## INT-002B — Staging explícito y entrega incremental (2026-12-09)
 
 OPS003D: por autorización expresa posterior se retiraron23ZIP exactos de lista baac26575535b57e1e17066c40582cf558f1f6d0c5070ca50e7188c0ba2a41e4; recuperación df839757824bytes. Se conservaron22bundles, repositorio, evidencias y claves. Commit documental separado40635ac94f7e0bf946af1f43a217a711c87f9057. INT002B reanudada por autorización y capacidad suficiente: runtime staging simulado, identidad DB firmada, loader y frontend explícito. Push/CI/despliegue remoto aún pendientes de comprobaciones externas y autorización; INT002final no completada. FE002/NOM004, comercialización y producción siguen bloqueadas.
+
+
+## FE-002 — Contratos fiscales multiproveedor locales
+
+Reutilizar FE001/COM002/FIN001-002 e INT002B; proveedor desconocido falla, capacidades externas no documentadas permanecen bloqueadas. Configuración candidata versionada no activa emisión; credenciales reales y production no se admiten. Conservar siete recursos históricos, dos ajustes nuevos sólo declarados; sin cupos prestados. Probar autorización vigente, concurrencia, cifrado sintético y costos NULL. Conservar evidencias fallidas y entrega incremental; no publicar claves ni volver a empaquetar bundles históricos. INT002 remoto sigue aplazado; NOM004 y COM003 no iniciadas. Ver docs/FE-002-PROVIDER-INTEGRATION.md.

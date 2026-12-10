@@ -72,3 +72,8 @@ INT002B: probar firma/nonce/OID/rol/privilegios/dataset, login legítimo con loc
 ## FE-002 — Contratos fiscales multiproveedor locales
 
 Reutilizar FE001/COM002/FIN001-002 e INT002B; proveedor desconocido falla, capacidades externas no documentadas permanecen bloqueadas. Configuración candidata versionada no activa emisión; credenciales reales y production no se admiten. Conservar siete recursos históricos, dos ajustes nuevos sólo declarados; sin cupos prestados. Probar autorización vigente, concurrencia, cifrado sintético y costos NULL. Conservar evidencias fallidas y entrega incremental; no publicar claves ni volver a empaquetar bundles históricos. INT002 remoto sigue aplazado; NOM004 y COM003 no iniciadas. Ver docs/FE-002-PROVIDER-INTEGRATION.md.
+
+
+## COM-003 — 10 de diciembre de 2026
+
+COM003 conserva fuentes heredadas, fixtures rechazados y logs de fallo. 1099 unitarias, 809 PostgreSQL, 21 contratos; navegación API real local. No equivale a certificación comercial.

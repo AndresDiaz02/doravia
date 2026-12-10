@@ -1,10 +1,11 @@
+import{monetizationMigrations}from'./commercial-monetization.js';
 import{fiscalProviderMigrations}from'./fiscal-providers.js';
 import{stagingRuntimeMigrations}from'./staging-runtime.js';
 import{additionalSchemaMigrations}from'./performance.js';
 import{payrollSchemaMigrations}from'./payroll.js';
 import{payrollPaymentMigrations}from'./payroll-payment.js';
 import{payrollClosureMigrations}from'./payroll-closure.js';
-const schemaMigrations=[...additionalSchemaMigrations,...payrollSchemaMigrations,...payrollPaymentMigrations,...payrollClosureMigrations,...stagingRuntimeMigrations,...fiscalProviderMigrations];
+const schemaMigrations=[...additionalSchemaMigrations,...payrollSchemaMigrations,...payrollPaymentMigrations,...payrollClosureMigrations,...stagingRuntimeMigrations,...fiscalProviderMigrations,...monetizationMigrations];
 import type{Sql}from'postgres';import{readFileSync}from'node:fs';
 import{BASE_SHA,BOOTSTRAP_ID,bootstrapChecksum,bootstrap}from'./bootstrap.js';import{hasPublicData,schemaEvidence,sha256}from'./schema-evidence.js';import{installRegistry,applyVersioned,appliedEntry}from'./registry.js';import{assertSchema}from'./drift.js';
 const deferred=JSON.parse(readFileSync(new URL('./deferred-transformations.json',import.meta.url),'utf8')) as {id:string;checksum:string}[];

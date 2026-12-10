@@ -1,3 +1,4 @@
+import CommercialSubscriptionRequests from'../components/CommercialSubscriptionRequests';
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { CheckCircle2, AlertCircle, Calendar, Zap, RefreshCw } from "lucide-react";
@@ -99,7 +100,7 @@ export default function MiPlan() {
 
 
   return (
-    <div className="flex-1 space-y-6 p-4 sm:p-6 max-w-3xl">
+    <div className="flex-1 space-y-6 p-4 sm:p-6 max-w-3xl"><CommercialSubscriptionRequests/>
       <div>
         <p className="mb-1 text-xs font-semibold uppercase tracking-[0.14em] text-action">Cuenta y cobertura</p>
         <h1 className="text-2xl font-semibold tracking-tight text-gray-900 dark:text-gray-100">Mi plan</h1>

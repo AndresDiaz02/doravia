@@ -1,3 +1,4 @@
+import CommercialMonetizationPanel from'../components/CommercialMonetizationPanel';
 import CommercialSimulator from "../components/CommercialSimulator";
 import { useEffect, useState, type FormEvent } from "react";
 import {
@@ -204,7 +205,7 @@ export default function FundadorAdmin() {
 
   return (
     <div className="p-6 space-y-8">
-      <CommercialSimulator/>
+      <CommercialMonetizationPanel/><CommercialSimulator/>
 
       {/* ── Sección 1: Revenue ── */}
       <section>
@@ -214,10 +215,10 @@ export default function FundadorAdmin() {
           <KpiCard label="ARR" value={cop(metricas.arr)} sub="MRR × 12; no equivale a caja" color="text-emerald-600" />
           <KpiCard label="ACV promedio" value={cop(metricas.acv)} sub="Valor anual por empresa" />
           <KpiCard
-            label="Ganancia estimada"
-            value={cop(metricas.ganancia_estimada)}
-            sub={`Gastos: ${cop(metricas.gastos_anuales)}/año`}
-            color={metricas.ganancia_estimada >= 0 ? "text-emerald-600" : "text-red-600"}
+            label="Resultado operativo"
+            value="Desconocido"
+            sub="Costos e impuestos completos pendientes de verificar"
+            color="text-amber-600"
           />
         </div>
 
@@ -450,7 +451,7 @@ export default function FundadorAdmin() {
                           <button className="ml-2 underline" onClick={()=>void subscriptionAction(e.id,s.product,s.state==="suspended"?"restore":"suspend")}>{s.state==="suspended"?"Restaurar según vigencia":"Suspender"}</button>
                         </div>)}
                         <p className="text-xs text-gray-400">{cop(e.precio_anual)}/año</p>
-                        {e.ltv_estimado && <p className="text-xs text-blue-500">LTV ~{cop(e.ltv_estimado)}</p>}
+                        {e.ltv_estimado && <p className="text-xs text-blue-500">Hipótesis histórica de LTV: {cop(e.ltv_estimado)} (sin validar)</p>}
                       </td>
                       <td className="px-4 py-3 text-gray-600 text-xs">{fmtDias(e.dias_sin_login)}</td>
                       <td className="px-4 py-3 text-right">

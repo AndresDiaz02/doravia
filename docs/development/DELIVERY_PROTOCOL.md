@@ -85,3 +85,8 @@ COM003: 24 bundles históricos conservados y verificados por SHA256; nueva entre
 ## NOM-004 — 10 de diciembre de 2026
 
 NOM004 entrega incremental: conservar25bundles históricos verificados; solo bundle completo actual y evidencia nueva en ZIP. Excluir claves/binding privados y dump sintético privado; SHA256 externo, clon independiente y fsck completo.
+
+
+## FE-003 — 12 de diciembre de 2026
+
+FE003 incremental: conservar26bundles históricos, no recopiarlos en ZIP. Bundle actual completo, evidencias nuevas y manifiesto; excluir claves/binding/dumps sintéticos privados. SHA256 externo y clon/fsck.

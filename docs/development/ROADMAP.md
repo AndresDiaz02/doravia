@@ -76,3 +76,8 @@ COM003 implementado localmente con solicitudes revisables, escenarios y auditor�
 ## NOM-004 — 10 de diciembre de 2026
 
 NOM004 implementa núcleo local de nómina electrónica simulada sobre snapshot aprobado. Pendientes: contrato/proveedor real, anexo/firma/CUNE, consolidación mensual quincenal, ajustes monetarios/cadenas, revisión laboral/contable/privacidad y costos/criterios comerciales. NO-GO fiscal/comercial/productivo. INT002 no se reabre.
+
+
+## FE-003 — 12 de diciembre de 2026
+
+FE003 resuelve hardening y diagnóstico local de Plemsi, proveedor principal. Pendiente contrato oficial accesible/exportado, sandbox autorizado, mapeos/firmas/CUNE/evidencias/webhooks y costos/bolsa NIT. NO-GO sandbox/fiscal/comercial/productivo. INT002 no se reabre.

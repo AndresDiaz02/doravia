@@ -71,3 +71,8 @@ COM003 reutiliza catálogo, PAY002/SUB001 y ledger; solicitudes de cambios requi
 ## NOM-004 — 10 de diciembre de 2026
 
 NOM004 autorizado: snapshot mensual revisado y contabilizado como fuente fiscal; nunca promover detalle antiguo de una revisión. Reutilizar outbox y ledger existentes. Quincenas requieren consolidación fiscal aprobada.
+
+
+## FE-003 — 12 de diciembre de 2026
+
+FE003: Plemsi principal por decisión del fundador; conservar adaptadores y un solo motor. Documentación oficial vinculada devuelve403: no promover endpoints heredados a contrato ni habilitar real por guardar API Key.

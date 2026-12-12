@@ -1,3 +1,4 @@
+import{plemsiHTTP,plemsiResponseText,plemsiHTTPError,plemsiSafeError}from'./fiscal/plemsi-transport.js';
 /**
  * Servicio Plemsi — integración con facturación electrónica DIAN Colombia
  * URL pruebas:    https://pruebas.plemsi.com
@@ -174,7 +175,9 @@ export function buildItems(items: ItemInput[]) {
 }
 
 export interface ResultadoPlemsi {
+  /** Historical transport flag. Never use as proof of fiscal acceptance. */
   ok: boolean;
+  fiscal_acceptance_verified?: false;
   cufe?: string;
   plemsi_id?: string;
   error?: string;
@@ -306,40 +309,40 @@ export async function emitirFactura(params: {
       })),
     };
 
-    const res = await fetch(`${getPlemsiBase(params.ambiente)}/api/billing/invoice`, {
+    const res = await plemsiHTTP(`${getPlemsiBase(params.ambiente)}/api/billing/invoice`, {
       method: "POST",
       headers: headersParaTenant(params.apiKey),
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(30_000),
     });
 
-    const rawText = await res.text();
+    const rawText = await plemsiResponseText(res);
     // Las respuestas pueden contener información del comprador; registrar solo
     // metadatos operativos evita exponerla en logs de infraestructura.
-    console.log(`[PLEMSI] POST /api/billing/invoice → status=${res.status} bytes=${rawText.length}`);
+    console.log(JSON.stringify({event:'plemsi_transport',method:'POST',route:'/api/billing/invoice',status:res.status,bytes:rawText.length}));
 
     let json: Record<string, unknown>;
     try {
       json = JSON.parse(rawText) as Record<string, unknown>;
     } catch {
-      return { ok: false, error: `Plemsi devolvió respuesta no-JSON (status ${res.status}): ${rawText.slice(0, 200)}` };
+      return { ok: false, error: plemsiHTTPError(res.status) };
     }
 
     if (!res.ok) {
-      return { ok: false, error: `Plemsi ${res.status}: ${JSON.stringify(json)}` };
+      return { ok: false, error: plemsiHTTPError(res.status) };
     }
 
     // Plemsi puede devolver el CUFE/CUDE en el nivel raíz o dentro de json.data
-    // La API devuelve "cude" (Colombia usa CUDE para facturas electrónicas)
+    // Alias heredados no verificados: ninguno constituye por sí solo aceptación fiscal.
     const data = (typeof json.data === "object" && json.data !== null ? json.data : json) as Record<string, unknown>;
     return {
-      ok: true,
+      ok: true, fiscal_acceptance_verified: false,
       cufe: (data.cude ?? data.cufe ?? data.uuid ?? data.XmlDocumentKey ?? json.cude ?? json.cufe ?? json.uuid) as string | undefined,
       plemsi_id: (data.id ?? json.id ?? json.uuid) as string | undefined,
       respuesta: json,
     };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Error de conexión con Plemsi" };
+    return { ok: false, error: plemsiSafeError(err) };
   }
 }
 
@@ -383,27 +386,27 @@ export async function emitirNotaCredito(params: {
       allTaxTotals: params.allTaxTotals,
     };
 
-    const res = await fetch(`${getPlemsiBase(params.ambiente)}/api/billing/credit`, {
+    const res = await plemsiHTTP(`${getPlemsiBase(params.ambiente)}/api/billing/credit`, {
       method: "POST",
       headers: headersParaTenant(params.apiKey),
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(30_000),
     });
 
-    const rawTextNC = await res.text();
-    console.log(`[PLEMSI] POST /api/billing/credit → status=${res.status} bytes=${rawTextNC.length}`);
+    const rawTextNC = await plemsiResponseText(res);
+    console.log(JSON.stringify({event:'plemsi_transport',method:'POST',route:'/api/billing/credit',status:res.status,bytes:rawTextNC.length}));
     let json: Record<string, unknown>;
     try { json = JSON.parse(rawTextNC) as Record<string, unknown>; }
-    catch { return { ok: false, error: `Plemsi respuesta no-JSON (${res.status}): ${rawTextNC.slice(0, 200)}` }; }
-    if (!res.ok) return { ok: false, error: (json.message as string) ?? (json.info as string) ?? `Error Plemsi ${res.status}: ${rawTextNC.slice(0, 200)}` };
+    catch { return { ok: false, error: plemsiHTTPError(res.status) }; }
+    if (!res.ok) return { ok: false, error: plemsiHTTPError(res.status) };
     const dataNC = (typeof json.data === "object" && json.data !== null ? json.data : json) as Record<string, unknown>;
     return {
-      ok: true,
+      ok: true, fiscal_acceptance_verified: false,
       cufe: (dataNC.cude ?? dataNC.cufe ?? dataNC.uuid ?? json.cude ?? json.cufe ?? json.id) as string | undefined,
       plemsi_id: (dataNC.id ?? json.id) as string | undefined,
     };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Error de conexión con Plemsi" };
+    return { ok: false, error: plemsiSafeError(err) };
   }
 }
 
@@ -463,28 +466,28 @@ export async function emitirNotaDebito(params: {
       })),
     };
 
-    const res = await fetch(`${getPlemsiBase(params.ambiente)}/api/billing/debit`, {
+    const res = await plemsiHTTP(`${getPlemsiBase(params.ambiente)}/api/billing/debit`, {
       method: "POST",
       headers: headersParaTenant(params.apiKey),
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(30_000),
     });
 
-    const rawText = await res.text();
-    console.log(`[PLEMSI] POST /api/billing/debit → status=${res.status} bytes=${rawText.length}`);
+    const rawText = await plemsiResponseText(res);
+    console.log(JSON.stringify({event:'plemsi_transport',method:'POST',route:'/api/billing/debit',status:res.status,bytes:rawText.length}));
     let json: Record<string, unknown>;
     try { json = JSON.parse(rawText) as Record<string, unknown>; }
-    catch { return { ok: false, error: `Plemsi respuesta no-JSON (${res.status}): ${rawText.slice(0, 200)}` }; }
+    catch { return { ok: false, error: plemsiHTTPError(res.status) }; }
 
-    if (!res.ok) return { ok: false, error: `Plemsi ${res.status}: ${JSON.stringify(json)}` };
+    if (!res.ok) return { ok: false, error: plemsiHTTPError(res.status) };
     const data = (typeof json.data === "object" && json.data !== null ? json.data : json) as Record<string, unknown>;
     return {
-      ok: true,
+      ok: true, fiscal_acceptance_verified: false,
       cufe: (data.cude ?? data.cufe ?? data.uuid ?? data.XmlDocumentKey ?? json.cude ?? json.cufe) as string | undefined,
       plemsi_id: (data.id ?? json.id) as string | undefined,
     };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Error de conexión con Plemsi" };
+    return { ok: false, error: plemsiSafeError(err) };
   }
 }
 
@@ -533,22 +536,22 @@ export async function emitirDocumentoPOS(params: {
       allTaxTotals: params.allTaxTotals,
     };
 
-    const res = await fetch(`${getPlemsiBase(params.ambiente)}/api/equivalent/pos`, {
+    const res = await plemsiHTTP(`${getPlemsiBase(params.ambiente)}/api/equivalent/pos`, {
       method: "POST",
       headers: headersParaTenant(params.apiKey),
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(30_000),
     });
 
-    const json = await res.json() as Record<string, unknown>;
-    if (!res.ok) return { ok: false, error: (json.message as string) ?? `Error Plemsi ${res.status}` };
+    const json = JSON.parse(await plemsiResponseText(res)) as Record<string, unknown>;
+    if (!res.ok) return { ok: false, error: plemsiHTTPError(res.status) };
     return {
-      ok: true,
+      ok: true, fiscal_acceptance_verified: false,
       cufe: (json.cude ?? json.uuid ?? json.id) as string | undefined,
       plemsi_id: (json.id) as string | undefined,
     };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Error de conexión con Plemsi" };
+    return { ok: false, error: plemsiSafeError(err) };
   }
 }
 
@@ -577,17 +580,17 @@ export async function registrarResolucion(params: {
       type_resolution: 1,
       type_document_id: params.type_document_id ?? 1,
     };
-    const res = await fetch(`${getPlemsiBase(params.ambiente)}/api/billing/resolution`, {
+    const res = await plemsiHTTP(`${getPlemsiBase(params.ambiente)}/api/billing/resolution`, {
       method: "POST",
       headers: headersParaTenant(params.apiKey),
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(15_000),
     });
-    const json = await res.json() as Record<string, unknown>;
-    if (!res.ok) return { ok: false, error: (json.message as string) ?? `Error Plemsi ${res.status}` };
-    return { ok: true, plemsi_id: (json.id) as string | undefined };
+    const json = JSON.parse(await plemsiResponseText(res)) as Record<string, unknown>;
+    if (!res.ok) return { ok: false, error: plemsiHTTPError(res.status) };
+    return { ok: true, fiscal_acceptance_verified: false, plemsi_id: (json.id) as string | undefined };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Error de conexión con Plemsi" };
+    return { ok: false, error: plemsiSafeError(err) };
   }
 }
 
@@ -672,34 +675,34 @@ export async function emitirNominaIndividual(params: {
       },
     };
 
-    const res = await fetch(`${getPlemsiBase(params.ambiente)}/api/epayroll/individual`, {
+    const res = await plemsiHTTP(`${getPlemsiBase(params.ambiente)}/api/epayroll/individual`, {
       method: "POST",
       headers: headersParaTenant(params.apiKey),
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(30_000),
     });
 
-    const rawText = await res.text();
-    console.log(`[PLEMSI] POST /api/epayroll/individual → status=${res.status} bytes=${rawText.length}`);
+    const rawText = await plemsiResponseText(res);
+    console.log(JSON.stringify({event:'plemsi_transport',method:'POST',route:'/api/epayroll/individual',status:res.status,bytes:rawText.length}));
 
     let json: Record<string, unknown>;
     try {
       json = JSON.parse(rawText) as Record<string, unknown>;
     } catch {
-      return { ok: false, error: `Plemsi devolvió respuesta no-JSON (status ${res.status}): ${rawText.slice(0, 200)}` };
+      return { ok: false, error: plemsiHTTPError(res.status) };
     }
 
-    if (!res.ok) return { ok: false, error: `Plemsi ${res.status}: ${JSON.stringify(json)}` };
+    if (!res.ok) return { ok: false, error: plemsiHTTPError(res.status) };
 
     const data = (typeof json.data === "object" && json.data !== null ? json.data : json) as Record<string, unknown>;
     return {
-      ok: true,
+      ok: true, fiscal_acceptance_verified: false,
       cufe: (data.cude ?? data.cufe ?? data.uuid ?? data.XmlDocumentKey ?? json.cude ?? json.cufe ?? json.uuid) as string | undefined,
       plemsi_id: (data.id ?? json.id ?? json.uuid) as string | undefined,
       respuesta: json,
     };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "Error de conexión con Plemsi" };
+    return { ok: false, error: plemsiSafeError(err) };
   }
 }
 
@@ -707,36 +710,36 @@ export async function registrarNumeracionNomina(params: {
   apiKey: string; ambiente?: string; tipoDocumentoId: 9 | 10; resolucion: string; prefijo: string; desde: number; hasta: number;
 }): Promise<ResultadoPlemsi> {
   try {
-    const res = await fetch(`${getPlemsiBase(params.ambiente)}/api/epayroll/resolution`, {
+    const res = await plemsiHTTP(`${getPlemsiBase(params.ambiente)}/api/epayroll/resolution`, {
       method: "POST", headers: headersParaTenant(params.apiKey),
       body: JSON.stringify({ type_document_id: params.tipoDocumentoId, resolution: params.resolucion, prefix: params.prefijo, from: params.desde, to: params.hasta }),
       signal: AbortSignal.timeout(30_000),
     });
-    const raw = await res.text();
+    const raw = await plemsiResponseText(res);
     let respuesta: Record<string, unknown> = {};
-    try { respuesta = raw ? JSON.parse(raw) as Record<string, unknown> : {}; } catch { return { ok: false, error: `Plemsi devolvió respuesta no JSON: ${raw.slice(0, 200)}` }; }
-    return res.ok ? { ok: true, plemsi_id: String(respuesta.id ?? "") || undefined, respuesta } : { ok: false, error: `Plemsi ${res.status}: ${JSON.stringify(respuesta)}`, respuesta };
-  } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Error de conexión con Plemsi" }; }
+    try { respuesta = raw ? JSON.parse(raw) as Record<string, unknown> : {}; } catch { return { ok: false, error: plemsiHTTPError(res.status) }; }
+    return res.ok ? { ok: true, fiscal_acceptance_verified: false, plemsi_id: String(respuesta.id ?? "") || undefined, respuesta } : { ok: false, error: plemsiHTTPError(res.status) };
+  } catch (error) { return { ok: false, error: plemsiSafeError(error) }; }
 }
 
 export async function listarNumeracionesNomina(apiKey: string, ambiente?: string): Promise<ResultadoPlemsi> {
   try {
-    const res = await fetch(`${getPlemsiBase(ambiente)}/api/epayroll/resolution?page=1&perPage=100`, { headers: headersParaTenant(apiKey), signal: AbortSignal.timeout(30_000) });
-    const raw = await res.text();
+    const res = await plemsiHTTP(`${getPlemsiBase(ambiente)}/api/epayroll/resolution?page=1&perPage=100`, { headers: headersParaTenant(apiKey), signal: AbortSignal.timeout(30_000) });
+    const raw = await plemsiResponseText(res);
     let respuesta: Record<string, unknown> = {};
-    try { respuesta = raw ? JSON.parse(raw) as Record<string, unknown> : {}; } catch { return { ok: false, error: `Plemsi devolvió respuesta no JSON: ${raw.slice(0, 200)}` }; }
-    return res.ok ? { ok: true, respuesta } : { ok: false, error: `Plemsi ${res.status}: ${JSON.stringify(respuesta)}`, respuesta };
-  } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Error de conexión con Plemsi" }; }
+    try { respuesta = raw ? JSON.parse(raw) as Record<string, unknown> : {}; } catch { return { ok: false, error: plemsiHTTPError(res.status) }; }
+    return res.ok ? { ok: true, fiscal_acceptance_verified: false, respuesta } : { ok: false, error: plemsiHTTPError(res.status) };
+  } catch (error) { return { ok: false, error: plemsiSafeError(error) }; }
 }
 
 export async function consultarNominaAjuste(apiKey: string, cuneOConsecutivo: string, ambiente?: string): Promise<ResultadoPlemsi> {
   try {
-    const res = await fetch(`${getPlemsiBase(ambiente)}/api/epayroll/note/one/${encodeURIComponent(cuneOConsecutivo)}`, { headers: headersParaTenant(apiKey), signal: AbortSignal.timeout(30_000) });
-    const raw = await res.text();
+    const res = await plemsiHTTP(`${getPlemsiBase(ambiente)}/api/epayroll/note/one/${encodeURIComponent(cuneOConsecutivo)}`, { headers: headersParaTenant(apiKey), signal: AbortSignal.timeout(30_000) });
+    const raw = await plemsiResponseText(res);
     let respuesta: Record<string, unknown> = {};
-    try { respuesta = raw ? JSON.parse(raw) as Record<string, unknown> : {}; } catch { return { ok: false, error: `Plemsi devolvió respuesta no JSON: ${raw.slice(0, 200)}` }; }
-    return res.ok ? { ok: true, respuesta } : { ok: false, error: `Plemsi ${res.status}: ${JSON.stringify(respuesta)}`, respuesta };
-  } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Error de conexión con Plemsi" }; }
+    try { respuesta = raw ? JSON.parse(raw) as Record<string, unknown> : {}; } catch { return { ok: false, error: plemsiHTTPError(res.status) }; }
+    return res.ok ? { ok: true, fiscal_acceptance_verified: false, respuesta } : { ok: false, error: plemsiHTTPError(res.status) };
+  } catch (error) { return { ok: false, error: plemsiSafeError(error) }; }
 }
 
 /** Consulta folios restantes */
@@ -744,11 +747,11 @@ export async function obtenerFoliosRestantes(apiKey: string, resolution?: string
   try {
     const base = getPlemsiBase(ambiente);
     const url = resolution
-      ? `${base}/api/billing/resolution/remaining-numbers/${resolution}`
+      ? `${base}/api/billing/resolution/remaining-numbers/${encodeURIComponent(resolution)}`
       : `${base}/api/billing/resolution/remaining-numbers`;
-    const res = await fetch(url, { headers: headersParaTenant(apiKey), signal: AbortSignal.timeout(10_000) });
+    const res = await plemsiHTTP(url, { headers: headersParaTenant(apiKey), signal: AbortSignal.timeout(10_000) });
     if (!res.ok) return null;
-    const json = await res.json() as Record<string, unknown>;
+    const json = JSON.parse(await plemsiResponseText(res)) as Record<string, unknown>;
     return (json.remaining ?? json.folios_restantes) as number ?? null;
   } catch {
     return null;

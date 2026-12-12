@@ -77,3 +77,8 @@ COM003 revalida actor antes de replay idempotente. Auditorías nuevas de comisio
 ## NOM-004 — 10 de diciembre de 2026
 
 NOM004: origen fiscal cifrado estricto, bindings inmutables, permisos salariales/fiscales vigentes, descargas auditadas y sin secretos en recibos/logs. CUNE/XML solo simulados; maestros salariales numéricos pendientes.
+
+
+## FE-003 — 12 de diciembre de 2026
+
+FE003: transporte heredado limita HTTPS/orígenes/rutas, redirecciones, TLS y tamaño. Mensajes/logs sin cuerpos privados. Credenciales reales no consultadas ni usadas; staging continúa bloqueando HTTP externo.

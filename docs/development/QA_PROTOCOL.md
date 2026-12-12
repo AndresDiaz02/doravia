@@ -82,3 +82,8 @@ COM003 conserva fuentes heredadas, fixtures rechazados y logs de fallo. 1099 uni
 ## NOM-004 — 10 de diciembre de 2026
 
 NOM004: conservar fuentes heredadas y fallos. Probar aceptación perdida, efectos locales fallidos, concurrentes, ajustes, rechazo consumido sin asumir gratuidad, privacidad y restauración quiescente. Navegación API real local no es certificación DIAN.
+
+
+## FE-003 — 12 de diciembre de 2026
+
+FE003 distingue contratos HTTP locales de sandbox no ejecutado. Conservar fallos y fuentes heredadas. No interpretar ok HTTP como aceptación ni inventar idempotencia remota. Revalidar actor/tenant en diagnóstico.

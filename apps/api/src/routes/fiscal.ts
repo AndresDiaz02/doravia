@@ -1,3 +1,4 @@
+import{plemsiReadiness}from'../services/fiscal/plemsi-readiness.js';
 import{fiscalProviderCatalogue,providerConfiguration,configureProviderCandidate,fiscalQuotaSummary}from'../services/fiscal/provider-config.js';
 import {payrollAccess} from '../services/payroll/service.js';
 import { type Request, type Response, type NextFunction } from "express";
@@ -32,6 +33,7 @@ router.use((req, res, next) => {
         return res.status(428).json({ code: 'FISCAL_INTENT_REQUIRED', error: 'Conserva una clave idempotente por intención fiscal.' });
     next();
 });
+router.get('/plemsi/habilitacion',async(req,res)=>{try{return res.json(await plemsiReadiness(req.tenantId,req.userId));}catch{return res.status(403).json({code:'FISCAL_CONFIG_PERMISSION_REQUIRED'});}});
 router.get('/proveedores',(_req,res)=>res.json({providers:fiscalProviderCatalogue(),real_emission_enabled:false}));
 router.get('/proveedores/configuracion',async(req,res,next)=>{try{return res.json(await providerConfiguration(req.tenantId,req.userId));}catch{return res.status(403).json({code:'FISCAL_CONFIG_PERMISSION_REQUIRED'});}});
 router.post('/proveedores/configuracion',financialProtocol,async(req,res)=>{try{return res.json(await configureProviderCandidate(req.tenantId,req.userId,req.body));}catch{return res.status(409).json({code:'FISCAL_PROVIDER_CONFIG_REVIEW_REQUIRED',error:'Revisa permisos, versión y configuración candidata. No se habilitó emisión real.'});}});

@@ -8,3 +8,5 @@ export * from "./financial-intent.js";
 export * from './fiscal.js';
 export * from './fiscal-providers.js';
 export * from './commercial-monetization.js';
+export * from './commercial-launch.js';
+export * from './commercial-launch-catalog.js';

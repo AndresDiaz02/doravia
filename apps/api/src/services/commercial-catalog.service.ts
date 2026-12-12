@@ -1,3 +1,4 @@
+import{LAUNCH_CATALOG_VERSION}from'@workspace/shared';
 import { randomUUID, createHash } from 'node:crypto';
 import { db, plans, plan_features, bold_payments, bold_payment_events, tenants, product_subscriptions } from '@workspace/db';
 import type { BoldPayment } from '@workspace/db';
@@ -11,6 +12,7 @@ import { activarSuscripcionProducto, productFromPlan } from './product-subscript
 export async function requireCommercialReadiness(tx:Tx,sku:string,version:string=COMMERCIAL_CATALOG.version):Promise<CommercialOffer[]>{
  const [revision]=await tx.execute(sql`SELECT digest,payload FROM commercial_catalog_versions WHERE version=${version}`);
  if(!revision)throw Error('Revisión comercial desconocida');
+ if(version===LAUNCH_CATALOG_VERSION)throw Error('COM004_CANDIDATE_NOT_PURCHASABLE');
  if(version===COMMERCIAL_CATALOG.version&&revision.digest!==createHash('sha256').update(JSON.stringify(COMMERCIAL_CATALOG)).digest('hex'))throw Error('Catálogo runtime distinto de la revisión autorizada');
  const catalog=revision.payload as any;const offer=catalog.offers.find((p:any)=>p.sku===sku),bundle=catalog.packages.find((p:any)=>p.sku===sku);
  if(!offer&&!bundle)throw Error('SKU desconocido');const components:CommercialOffer[]=offer?[offer]:bundle.components.map((s:string)=>catalog.offers.find((p:any)=>p.sku===s));

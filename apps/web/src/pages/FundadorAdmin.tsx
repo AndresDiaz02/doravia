@@ -1,3 +1,4 @@
+import CommercialLaunchPanel from '../components/CommercialLaunchPanel';
 import CommercialMonetizationPanel from'../components/CommercialMonetizationPanel';
 import CommercialSimulator from "../components/CommercialSimulator";
 import { useEffect, useState, type FormEvent } from "react";
@@ -205,7 +206,7 @@ export default function FundadorAdmin() {
 
   return (
     <div className="p-6 space-y-8">
-      <CommercialMonetizationPanel/><CommercialSimulator/>
+      <CommercialLaunchPanel/><CommercialMonetizationPanel/><CommercialSimulator/>
 
       {/* ── Sección 1: Revenue ── */}
       <section>

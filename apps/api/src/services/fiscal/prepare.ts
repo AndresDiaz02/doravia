@@ -93,7 +93,7 @@ export async function prepareFiscalDocument(tenant: string, actor: string, input
         const period = input.quota_period;
         if (input.product === 'facturacion' && input.kind === 'factura_electronica')
             await adoptLegacyNovaQuota(tx, tenant, entitlement.plan.max_facturas_ano, period, input.business_id);
-        await reserveFiscalQuota(tx, tenant, input.kind, period, id);
+        await reserveFiscalQuota(tx, tenant, input.kind, period, id,input.product);
         if (input.business_type === 'factura')
             await tx.execute(sql `UPDATE facturas SET prefijo=${String(scope.prefix)},consecutivo=${number},numero=${String(scope.prefix) + number} WHERE tenant_id=${tenant}::uuid AND id=${input.business_id}::uuid`);
         const [row] = await tx.execute(sql `INSERT INTO fe001_documents(id,tenant_id,product,kind,business_type,business_id,actor_id,scope_id,prefix,number,request_key,request_hash,payload_hash,payload_encrypted,provider,simulated,original_document_id,local_policy,quota_resource,quota_period) VALUES(${id}::uuid,${tenant}::uuid,${input.product},${input.kind},${input.business_type},${input.business_id}::uuid,${actor}::uuid,${input.scope_id}::uuid,${String(scope.prefix)},${number},${key},${requestHash},${payloadHash(payload)},${encrypt(JSON.stringify(payload))},'simulated',true,${input.original_document_id ?? null}::uuid,${policy},${input.kind},${period}) RETURNING *`);

@@ -62,7 +62,7 @@ router.post("/", async (req, res) => {
   const roleValido: UserRole = (role as UserRole) ?? "operario";
 
   try {
-    await assertCanAddUsuario(req.tenant);
+    await assertCanAddUsuario(req.tenant,roleValido);
   } catch (err) {
     if(isSubscriptionLimitError(err))return res.status(403).json({error:"Se alcanzó el límite vigente del producto.",code:"PLAN_LIMIT_EXCEEDED"});
     if (err instanceof PlanLimitError) {

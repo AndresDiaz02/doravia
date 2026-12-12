@@ -76,3 +76,8 @@ NOM004 autorizado: snapshot mensual revisado y contabilizado como fuente fiscal;
 ## FE-003 — 12 de diciembre de 2026
 
 FE003: Plemsi principal por decisión del fundador; conservar adaptadores y un solo motor. Documentación oficial vinculada devuelve403: no promover endpoints heredados a contrato ni habilitar real por guardar API Key.
+
+
+## COM-004 — 12 de diciembre de 2026
+
+COM004 conserva el bootstrap y catálogo COM002 byte a byte. Nueva revisión candidata en extensión; selectores explícitos por versión. No alterar contratos, precios DB históricos ni checksums previos. La migración0010 queda congelada al entregar.

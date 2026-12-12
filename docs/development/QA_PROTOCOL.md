@@ -87,3 +87,8 @@ NOM004: conservar fuentes heredadas y fallos. Probar aceptación perdida, efecto
 ## FE-003 — 12 de diciembre de 2026
 
 FE003 distingue contratos HTTP locales de sandbox no ejecutado. Conservar fallos y fuentes heredadas. No interpretar ok HTTP como aceptación ni inventar idempotencia remota. Revalidar actor/tenant en diagnóstico.
+
+
+## COM-004 — 12 de diciembre de 2026
+
+COM004: conservar2010heredadas;2061pruebas verificadas (1185unitarias/855PG/21Node);45controles navegador. Guardar fallos y restauraciones158/167tablas. Costos desconocidos NULL, escenarios no son evidencia de tarifas o rentabilidad real.

@@ -82,3 +82,8 @@ NOM004: origen fiscal cifrado estricto, bindings inmutables, permisos salariales
 ## FE-003 — 12 de diciembre de 2026
 
 FE003: transporte heredado limita HTTPS/orígenes/rutas, redirecciones, TLS y tamaño. Mensajes/logs sin cuerpos privados. Credenciales reales no consultadas ni usadas; staging continúa bloqueando HTTP externo.
+
+
+## COM-004 — 12 de diciembre de 2026
+
+COM004 cotizaciones: precio sólo servidor, campos permitidos, clave persistente y hash; revalidar acceso antes de replay. Bolsa por tenant/NIT/periodo, nunca propietario. Contador exento de plaza no exento de permisos. Sin activación fiscal/Bold/IA ni secretos en entregas.

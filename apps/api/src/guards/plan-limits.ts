@@ -1,7 +1,7 @@
 import {resolveEntitlements} from "../services/subscription-lifecycle.service.js";
 import {usableSubscription} from "../lib/subscription-policy.js";
 import { db, users, bodegas, facturas, uso_ia, product_subscriptions, plans } from "@workspace/db";
-import { eq, and, count, gte, lt, ne } from "drizzle-orm";
+import { eq, and, count, gte, lt, ne, sql } from "drizzle-orm";
 import { PlanLimitError } from "@workspace/shared";
 import type { TenantWithPlan } from "../lib/tenant.js";
 
@@ -65,21 +65,11 @@ export async function assertCanUseIA(tenant: TenantWithPlan): Promise<void> {
  *   await db.insert(users).values(nuevoUsuario);
  */
 
-export async function assertCanAddUsuario(tenant: TenantWithPlan): Promise<void> {
-  const { max_usuarios } = tenant.plan;
-  if (max_usuarios === null) return; // ilimitado
-
-  const [{ value }] = await db
-    .select({ value: count() })
-    .from(users)
-    .where(and(eq(users.tenant_id, tenant.id), eq(users.activo, true)));
-
-  if (value >= max_usuarios) {
-    throw new PlanLimitError(
-      `Tu plan (${tenant.plan.nombre}) permite hasta ${max_usuarios} usuario(s) activo(s). ` +
-        `Desactiva un usuario existente o actualiza tu plan para agregar más.`
-    );
-  }
+export async function assertCanAddUsuario(tenant: TenantWithPlan,role='operario'): Promise<void> {
+ const limit=tenant.plan.max_usuarios;if(limit===null)return;
+ const [counts]=await db.execute(sql`SELECT * FROM com004_seat_counts(${tenant.id}::uuid,'00000000-0000-0000-0000-000000000000'::uuid)`);
+ const used=Number(counts.ordinary)+(role==='contador'?0:1)+Math.max(0,Number(counts.accountants)+(role==='contador'?1:0)-1);
+ if(used>limit)throw new PlanLimitError('Se alcanzó el límite de licencias ordinarias. El primer contador autorizado no consume una licencia.');
 }
 
 export async function assertCanAddBodega(tenant: TenantWithPlan): Promise<void> {

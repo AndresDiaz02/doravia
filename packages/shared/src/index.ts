@@ -10,3 +10,4 @@ export * from './fiscal-providers.js';
 export * from './commercial-monetization.js';
 export * from './commercial-launch.js';
 export * from './commercial-launch-catalog.js';
+export * from './ai-commercial.js';

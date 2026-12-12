@@ -92,3 +92,8 @@ FE003 distingue contratos HTTP locales de sandbox no ejecutado. Conservar fallos
 ## COM-004 — 12 de diciembre de 2026
 
 COM004: conservar2010heredadas;2061pruebas verificadas (1185unitarias/855PG/21Node);45controles navegador. Guardar fallos y restauraciones158/167tablas. Costos desconocidos NULL, escenarios no son evidencia de tarifas o rentabilidad real.
+
+
+## AI-004 — 12 de diciembre de2026
+
+AI004: preservar2061heredadas y fuentes; contratosHTTP controlados no son llamadas/benchmarks reales. Probar cachewrite/razonamiento sin doble conteo, permisos, TLS, privacidad, reservas, recuperación, costos y restauración. Guardar fallos de marcadores sintéticos que coincidían con contexto, sin relajar seguridad.

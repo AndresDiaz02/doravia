@@ -21,6 +21,7 @@ export interface AIProviderRequest {
 }
 export interface AIProviderResult {
     text: string;
+    actual_model?: string;
     structured?: unknown;
     usage: AIUsage | null;
     tool_calls?: {

@@ -1,3 +1,4 @@
+import{AI004_MODEL_REFERENCES}from'./external-contracts.js';
 import{executionEnvironment,boundStaging}from'../../runtime/config.js';
 import { db } from '@workspace/db';
 import { sql } from 'drizzle-orm';
@@ -5,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { MODEL_CANDIDATES, PROMPTS } from './contracts.js';
 export async function ensureAIRegistry() {
     await db.transaction(async (tx) => {
-        for (const m of MODEL_CANDIDATES)
+        for (const m of [...MODEL_CANDIDATES,...AI004_MODEL_REFERENCES.map(m=>({...m,id:`ai004-${m.provider}-documented`}))])
             await tx.execute(sql `INSERT INTO ai001_models(id,provider,name,version,definition) VALUES(${m.id},${m.provider},${m.name},${m.version},${JSON.stringify(m)}::jsonb) ON CONFLICT DO NOTHING`);
         for (const p of PROMPTS)
             await tx.execute(sql `INSERT INTO ai001_prompts(task,version,system_text,digest) VALUES(${p.task},${p.version},${p.system},${createHash('sha256').update(p.system).digest('hex')}) ON CONFLICT DO NOTHING`);

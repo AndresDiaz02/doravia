@@ -1,3 +1,5 @@
+import{selectAuthorizedAIRoute}from'./routing.js';
+import{externalRevision,minimizeExternalContext}from'./external-policy.js';
 import {navigationContext} from './knowledge.js';
 import {ownedAIConversation} from './assistant-access.js';
 import { randomUUID } from 'node:crypto';
@@ -10,7 +12,7 @@ import { authorizeAI, assertAIContextStamp } from './authorization.js';
 import { syntheticTokenCount, AI_TASKS, exactObject, positiveInt, type AITask } from './contracts.js';
 import { validateAIInput, minimizeAI } from './privacy.js';
 import { ensureAIRegistry, requireSyntheticAI } from './registry.js';
-import { worstCaseCost, type AITariff } from './economics.js';
+import { externalTextWorstCase,worstCaseCost, type AITariff } from './economics.js';
 import { reserveAIEconomy } from './ledger.js';
 import { runAITool } from './tools.js';
 export interface AIInput {
@@ -83,23 +85,33 @@ export async function enqueueAI(tenant: string, actor: string, body: AIInput, ke
         }
         requireSyntheticAI();
         const global = control?.config as any, policy = a.policy, task = policy.tasks[body.task];
-        if (!control?.enabled || global.kill_providers?.includes('simulated') || global.kill_tasks?.includes(body.task) || task.fallback_enabled)
+        if (!control?.enabled || global.kill_tasks?.includes(body.task) || task.fallback_enabled)
             throw Error('AI_DISABLED_OR_FALLBACK_UNAPPROVED');
         if (policy.privacy_reviewed !== true || !Array.isArray(policy.allowed_data) || !policy.allowed_data.includes('business'))
             throw Error('AI_PRIVACY_REVIEW_REQUIRED');
         if ((['financial_analysis', 'accounting_reasoning', 'report'].includes(body.task) || (minimized as any[]).some(c=>c?.data_classification==='financial')) && !policy.allowed_data.includes('financial'))
             throw Error('AI_FINANCIAL_DATA_RESTRICTED');
         const retention = positiveInt(policy.retention_seconds, 31536000), units = positiveInt(task.credit_units), timeout = positiveInt(policy.timeout_ms, 30000);
-        const [model] = await tx.execute(sql `SELECT * FROM ai001_models WHERE id=${task.model_id}`);
-        if (!model || (model.definition as any).verified !== true || model.provider !== 'simulated')
+        let selectedModel=task.model_id,selectedTariff=task.tariff_id;
+        if(task.authorized_routes!==undefined){
+          if(!Array.isArray(task.authorized_routes)||task.authorized_routes.length>5||!task.authorized_routes.length)throw Error('AI004_ROUTE_POLICY_INVALID');
+          const candidates=[];for(const candidate of task.authorized_routes){exactObject(candidate,['model_id','tariff_id']);const[m]=await tx.execute(sql`SELECT * FROM ai001_models WHERE id=${candidate.model_id}`);const[t]=await tx.execute(sql`SELECT definition FROM ai001_tariffs WHERE id=${candidate.tariff_id}::uuid AND model_id=${candidate.model_id} AND provider=${String(m?.provider??'')} AND valid_from<=clock_timestamp() AND valid_to>clock_timestamp()`);if(!m||!t)continue;
+          let privacy=(m.definition as any).privacy_classes??[];let approved=(m.definition as any).verified===true;if(m.provider!=='simulated'){try{const r=await externalRevision(tx,tenant,String(m.provider),String(m.name),body.task,String(policy.external_revision??''));privacy=r.review.allowed_data;}catch{approved=false;}}
+          candidates.push({model_id:String(m.id),provider:String(m.provider),max_cost_minor:(m.provider==='simulated'?worstCaseCost(t.definition as unknown as AITariff):externalTextWorstCase(t.definition as unknown as AITariff))?.toString()??null,quality_level:Number((m.definition as any).quality_level??0),privacy_classes:privacy,approved});}
+          const chosen=selectAuthorizedAIRoute(candidates,{max_cost_minor:String(policy.max_operation_minor),quality_floor:Number(task.quality_floor??1),data_classes:['business',...((minimized as any[]).some(c=>c?.data_classification==='financial')||['financial_analysis','accounting_reasoning','report'].includes(body.task)?['financial']:[])],allowed_model_ids:task.authorized_routes.map((r:any)=>r.model_id),kill_providers:global.kill_providers??[],kill_models:global.kill_models??[]});selectedModel=chosen.model_id;selectedTariff=task.authorized_routes.find((r:any)=>r.model_id===selectedModel).tariff_id;
+        }
+        const [model] = await tx.execute(sql `SELECT * FROM ai001_models WHERE id=${selectedModel}`);
+        if (!model || (model.definition as any).verified !== true || global.kill_providers?.includes(model.provider) || global.kill_models?.includes(model.id))
             throw Error('AI_MODEL_NOT_VALIDATED');
+        if(model.provider!=='simulated'){const review=await externalRevision(tx,tenant,String(model.provider),String(model.name),body.task,String(policy.external_revision??''));minimizeExternalContext(input,minimized,review.review.allowed_data);if((input as any).document||(model.definition as any).billable_output_bound!==256||Buffer.byteLength(JSON.stringify({input,context:minimized}))+2048>4096)throw Error('AI004_TOKEN_OR_IMAGE_COST_BOUND_PENDING');}
         const [prompt] = await tx.execute(sql `SELECT * FROM ai001_prompts WHERE task=${body.task} AND version=${task.prompt_version}`);
-        const [tariff] = await tx.execute(sql `SELECT * FROM ai001_tariffs WHERE id=${task.tariff_id}::uuid AND model_id=${model.id} AND provider='simulated' AND simulated AND valid_from<=clock_timestamp() AND valid_to>clock_timestamp()`);
+        const [tariff] = await tx.execute(sql `SELECT * FROM ai001_tariffs WHERE id=${selectedTariff}::uuid AND model_id=${model.id} AND provider=${model.provider} AND simulated=${model.provider==='simulated'} AND valid_from<=clock_timestamp() AND valid_to>clock_timestamp()`);
         if (!prompt || !tariff)
             throw Error('AI_VERSION_OR_TARIFF_UNAVAILABLE');
         if (syntheticTokenCount(input, minimized, String(prompt.system_text)) + 256 > 4096)
             throw Error('AI_CONTEXT_LIMIT');
-        const max = worstCaseCost(tariff.definition as unknown as AITariff);
+        const max = model.provider==='simulated'?worstCaseCost(tariff.definition as unknown as AITariff):externalTextWorstCase(tariff.definition as unknown as AITariff);
+        if(model.provider!=='simulated'){const review=await externalRevision(tx,tenant,String(model.provider),String(model.name),body.task,String(policy.external_revision??''));if(max!==null&&max>BigInt(review.review.max_operation_minor))throw Error('AI004_EXTERNAL_BUDGET_EXCEEDED');}
         if (max === null || max <= 0n || !/^\d+$/.test(String(policy.max_operation_minor)) || max > BigInt(policy.max_operation_minor))
             throw Error('AI_MAX_COST_UNKNOWN_OR_EXCEEDED');
         if (global.period_key !== policy.period_key)
@@ -137,12 +149,12 @@ export async function enqueueAI(tenant: string, actor: string, body: AIInput, ke
         await reserveAIEconomy(tx, o);
         const [row] = await tx.execute(sql `INSERT INTO ai001_operations(id,tenant_id,user_id,product,task,conversation_id,key,request_hash,input_encrypted,context_encrypted,model_id,provider,model_name,prompt_version,tariff_id,policy,legacy_usage_id,auth_stamp,period_key,credit_units,max_cost_minor,expires_at) VALUES(${o.id}::uuid,${tenant}::uuid,${actor}::uuid,${body.product},${body.task},${conversation}::uuid,${key},${requestHash},${encrypt(JSON.stringify(input))},${encrypt(JSON.stringify(minimized))},${model.id},${model.provider},${model.name},${task.prompt_version},${tariff.id}::uuid,${JSON.stringify({ ...policy, timeout_ms: timeout })}::jsonb,${legacyUsage}::uuid,${JSON.stringify({ ...a.access.stamp, entitlement_stamp: a.entitlement_stamp })}::jsonb,${o.period_key},${units},${o.max_cost_minor}::numeric,${expires.toISOString()}) RETURNING *`);
         await tx.execute(sql `INSERT INTO ai001_messages(tenant_id,conversation_id,operation_id,role,content_encrypted,expires_at) VALUES(${tenant}::uuid,${conversation}::uuid,${o.id}::uuid,'user',${encrypt(JSON.stringify(input))},${expires.toISOString()})`);
-        await aiEvent(tx, row, 'reserved', { model: model.id, prompt: task.prompt_version, simulated: true });
+        await aiEvent(tx, row, 'reserved', { model: model.id, prompt: task.prompt_version, simulated: model.provider==='simulated' });
         return publicAIOperation(row);
     });
 }
 export async function aiEvent(tx: any, o: any, event: string, metadata: unknown = {}) { await tx.execute(sql `INSERT INTO ai001_events(tenant_id,operation_id,event,metadata) VALUES(${o.tenant_id}::uuid,${o.id}::uuid,${event},${JSON.stringify(metadata)}::jsonb)`); }
-export function publicAIOperation(o: any) { return { id: o.id, conversation_id: o.conversation_id, product: o.product, task: o.task, state: o.state, model_id: o.model_id, provider: o.provider, model_name: o.model_name, credit_units: String(o.credit_units), reserved_max_minor: String(o.max_cost_minor), actual_cost_minor: o.actual_cost_minor === null ? null : String(o.actual_cost_minor), cost_status: o.cost_status, error_code: o.error_code, usage: o.usage, duration_ms: o.duration_ms, simulated: true, review_required: true, certified: false, created_at: o.created_at }; }
+export function publicAIOperation(o: any) { return { id: o.id, conversation_id: o.conversation_id, product: o.product, task: o.task, state: o.state, model_id: o.model_id, provider: o.provider, model_name: o.model_name, credit_units: String(o.credit_units), reserved_max_minor: String(o.max_cost_minor), actual_cost_minor: o.actual_cost_minor === null ? null : String(o.actual_cost_minor), cost_status: o.cost_status, error_code: o.error_code, usage: o.usage, duration_ms: o.duration_ms, simulated: o.provider==='simulated', review_required: true, certified: false, created_at: o.created_at }; }
 export async function readAIOperation(tenant: string, actor: string, id: string) {
     return db.transaction(async (tx) => {
         const [o] = await tx.execute(sql `SELECT *,expires_at>clock_timestamp() AS retention_current FROM ai001_operations WHERE tenant_id=${tenant}::uuid AND id=${id}::uuid AND user_id=${actor}::uuid`);

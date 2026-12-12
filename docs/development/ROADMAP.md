@@ -86,3 +86,8 @@ FE003 resuelve hardening y diagnóstico local de Plemsi, proveedor principal. Pe
 ## COM-004 — 12 de diciembre de 2026
 
 COM004 local: catálogo candidato, simulador, cotizaciones, bolsa y contador exento preparados. Antes de venta: Plemsi2027/mandato/sandbox, Bold, tributación, costosAI004, costosvariables, comisión/prorrateo/30días y stagingintegral. Sin activación automática, sin reabrirINT002.
+
+
+## AI-004 — 12 de diciembre de2026
+
+AI004 local: cinco adaptadores documentados, autorización de laboratorio y economía preparados. Pendientes: selección/modelopin, claves autorizadas, privacidad/retención/región, tarifas y ensayo real con presupuesto explícito; imágenes necesitan costo máximo, Anthropic JSON nativo pendiente, créditos/recargas por aprobar. Sin activación comercial, fiscal o productiva ni reaperturaINT002.

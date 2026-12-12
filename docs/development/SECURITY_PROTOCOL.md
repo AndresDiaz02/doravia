@@ -87,3 +87,8 @@ FE003: transporte heredado limita HTTPS/orígenes/rutas, redirecciones, TLS y ta
 ## COM-004 — 12 de diciembre de 2026
 
 COM004 cotizaciones: precio sólo servidor, campos permitidos, clave persistente y hash; revalidar acceso antes de replay. Bolsa por tenant/NIT/periodo, nunca propietario. Contador exento de plaza no exento de permisos. Sin activación fiscal/Bold/IA ni secretos en entregas.
+
+
+## AI-004 — 12 de diciembre de2026
+
+AI004: claves cifradas con decryptEncrypted estricto, revisiones/eventos inmutables, revocación; no secretos en informes/logs/ZIP. Inventariostaging y loader cubren credential singular/plural y prefijosDeepSeek/Mistral. Datos personales, financieros y del modelo nunca son permisos. No liberar incertidumbre ni reenviar generación.

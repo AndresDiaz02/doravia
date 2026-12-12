@@ -1,3 +1,5 @@
+import{aiProviderDiagnostics}from'../services/ai/provider-diagnostics.js';
+import{aiPlanEnvelope,aiTopupCandidate}from'@workspace/shared';
 import {publicErrorMessage} from '../lib/safe-router.js';
 import {operationalMetrics}from'../ops/http.js';
 import {intelligenceMetrics} from './ai-intelligence.js';
@@ -26,6 +28,9 @@ import { eq, and, gte, lte, max, count, desc, sql, notInArray, inArray, isNull }
 import fundadorSalesRouter from "./fundador-sales.js";
 
 const router = Router();
+router.get('/ai/proveedores',async(_q,s,n)=>{try{return s.json(await aiProviderDiagnostics());}catch(e){n(e);}});
+router.post('/ai/economia',(_q,s)=>{try{return s.json(aiPlanEnvelope(_q.body.scenario,_q.body.credit_cost_cop??null,_q.body.documents??null));}catch{return s.status(422).json({code:'AI004_ECONOMY_INVALID'});}});
+router.post('/ai/recarga-candidata',(_q,s)=>{try{return s.json(aiTopupCandidate(_q.body));}catch{return s.status(422).json({code:'AI004_TOPUP_INVALID'});}});
 router.get('/operaciones',async(_q,res)=>{try{return res.header('Cache-Control','private, no-store').json(await operationalMetrics());}catch{return res.status(503).json({code:'OPERATIONAL_METRICS_UNAVAILABLE'});}});
 
 router.get('/ai/inteligencia-metricas',async(_q,s)=>{try{return s.json(await intelligenceMetrics());}catch{return s.status(409).json({error:'Métricas no disponibles'});}});

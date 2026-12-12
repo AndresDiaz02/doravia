@@ -1,0 +1,11 @@
+/** Documented HTTP dialects only; no model or tariff is activated by this registry. */
+export const AI004_PROVIDERS = {
+ openai:{endpoint:'https://api.openai.com/v1/chat/completions',dialect:'chat',source:'https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create',images:false},
+ gemini:{endpoint:'https://generativelanguage.googleapis.com/v1beta/models/',dialect:'gemini',source:'https://ai.google.dev/api/generate-content',images:true},
+ anthropic:{endpoint:'https://api.anthropic.com/v1/messages',dialect:'anthropic',source:'https://platform.claude.com/docs/en/api/messages/create',images:true},
+ deepseek:{endpoint:'https://api.deepseek.com/chat/completions',dialect:'chat',source:'https://api-docs.deepseek.com/api/create-chat-completion/',images:false},
+ mistral:{endpoint:'https://api.mistral.ai/v1/chat/completions',dialect:'chat',source:'https://docs.mistral.ai/api/endpoint/chat',images:false},
+}as const;
+export type ExternalAIName=keyof typeof AI004_PROVIDERS;
+export const AI004_MODEL_REFERENCES=[{provider:'openai',name:'gpt-6-luna',source:'https://developers.openai.com/api/docs/pricing'},{provider:'gemini',name:'gemini-4-carbon',source:'https://ai.google.dev/gemini-api/docs/pricing'},{provider:'anthropic',name:'claude-haiku-5-5',source:'https://platform.claude.com/docs/en/api/messages/create'},{provider:'deepseek',name:'deepseek-flash',source:'https://api-docs.deepseek.com/'},{provider:'mistral',name:'mistral-small-latest',source:'https://docs.mistral.ai/api/endpoint/chat'}].map(m=>({...m,verified:false,commercial_available:false,context_tokens:null,version:'ai004-doc-2026-12-12',enabled:false}));
+export const AI004_ROUTING=[['classification','deepseek'],['conversation','openai'],['business_query','openai'],['financial_analysis','openai'],['complex','anthropic'],['image','gemini'],['extraction','gemini'],['report','openai'],['accounting_reasoning','anthropic'],['support','openai']].map(([task,provider])=>({task,preferred_provider:provider,model_id:null,authorized_alternatives:[],max_cost_minor:null,max_input_tokens:4096,max_output_tokens:256,allowed_data:['public'],escalation_enabled:false,fallback_enabled:false,enabled:false}));

@@ -1,3 +1,4 @@
+import{externalRevision,externalProviderFor,minimizeExternalContext}from'./external-policy.js';
 import { aiRetrySeconds } from './contracts.js';
 import { db } from '@workspace/db';
 import { sql } from 'drizzle-orm';
@@ -22,7 +23,9 @@ export type AIWorkerOptions = {
 };
 export async function processAI(tenant: string, id: string, options: AIWorkerOptions = {}) {
     requireSyntheticAI();
-    const p = options.provider ?? new SimulatedAIProvider(), lease = randomUUID();
+    const[identity]=await db.execute(sql`SELECT provider,model_name,task,policy,max_cost_minor,tenant_id FROM ai001_operations WHERE tenant_id=${tenant}::uuid AND id=${id}::uuid`);
+    if(!identity)return false;
+    const p = options.provider ?? (identity.provider==='simulated'?new SimulatedAIProvider():await externalProviderFor(identity)), lease = randomUUID();
     if (options.beforeDispatch)
         await options.beforeDispatch();
     const op: any = await db.transaction(async (tx) => {
@@ -41,10 +44,11 @@ export async function processAI(tenant: string, id: string, options: AIWorkerOpt
         const [o] = await tx.execute(sql `SELECT *,lease_until>clock_timestamp() AS lease_current,expires_at>clock_timestamp() AS retention_current FROM ai001_operations WHERE tenant_id=${tenant}::uuid AND id=${id}::uuid FOR UPDATE`);
         if (o?.state !== 'reserved' || o.send_started_at)
             return null;
+        let externalAllowed=true;try{if(o.provider!=='simulated'){await externalRevision(tx,tenant,String(o.provider),String(o.model_name),String(o.task),String((o.policy as any).external_revision??''));}}catch{externalAllowed=false;}
         const [tariff] = await tx.execute(sql `SELECT id FROM ai001_tariffs WHERE id=${o.tariff_id}::uuid AND valid_from<=clock_timestamp() AND valid_to>clock_timestamp()`);
         const [windows] = await tx.execute(sql `SELECT count(*)::int n FROM ai001_budget_accounts WHERE period_key=${o.period_key} AND scope_key IN ('global',${'tenant:' + tenant},${'conversation:' + o.conversation_id}) AND starts_at<=clock_timestamp() AND expires_at>clock_timestamp()`);
         const [creditWindow] = await tx.execute(sql `SELECT period_key FROM commercial_resource_accounts WHERE tenant_id=${tenant}::uuid AND resource='ai_credits' AND period_key=${o.period_key} AND starts_at<=clock_timestamp() AND expires_at>clock_timestamp()`);
-        if (!allowed || payloadHash(allowed.policy) !== payloadHash(o.policy) || !tariff || Number(windows.n) !== 3 || !creditWindow || (c.config as any).period_key !== o.period_key || !c.enabled || (c.config as any).kill_tasks?.includes(o.task) || (c.config as any).kill_providers?.includes(p.name) || p.name !== 'simulated' || !p.capabilities.verified || !p.capabilities.simulated || o.retention_current !== true || o.cancel_requested) {
+        if (!allowed || payloadHash(allowed.policy) !== payloadHash(o.policy) || !tariff || Number(windows.n) !== 3 || !creditWindow || (c.config as any).period_key !== o.period_key || !c.enabled || (c.config as any).kill_tasks?.includes(o.task) || (c.config as any).kill_providers?.includes(p.name) || !externalAllowed || p.name!==o.provider || !p.capabilities.verified || p.capabilities.simulated!==(o.provider==='simulated') || (c.config as any).kill_models?.includes(o.model_id) || o.retention_current !== true || o.cancel_requested) {
             await settleAIEconomy(tx, o, null);
             await tx.execute(sql `UPDATE ai001_operations SET state=${o.cancel_requested ? 'cancelled' : 'failed'},actual_cost_minor=0,cost_status='confirmed',error_code='AI_DISPATCH_NOT_AUTHORIZED' WHERE tenant_id=${tenant}::uuid AND id=${id}::uuid`);
             await aiEvent(tx, o, 'not_sent_released');
@@ -55,6 +59,7 @@ export async function processAI(tenant: string, id: string, options: AIWorkerOpt
             return null;
         await sendAICredits(tx, o);
         await tx.execute(sql `UPDATE ai001_operations SET state='dispatched',send_started_at=clock_timestamp(),lease_token=${lease}::uuid,lease_until=clock_timestamp()+interval '60 seconds' WHERE tenant_id=${tenant}::uuid AND id=${id}::uuid`);
+        if(o.provider!=='simulated'){const r=await externalRevision(tx,tenant,String(o.provider),String(o.model_name),String(o.task),String((o.policy as any).external_revision??''));minimizeExternalContext(JSON.parse(decrypt(String(o.input_encrypted))),JSON.parse(decrypt(String(o.context_encrypted))),r.review.allowed_data);}
         const [prompt] = await tx.execute(sql `SELECT system_text FROM ai001_prompts WHERE task=${o.task} AND version=${o.prompt_version}`);
         return { ...o, system: String(prompt.system_text) };
     });
@@ -76,10 +81,12 @@ export async function processAI(tenant: string, id: string, options: AIWorkerOpt
         if (timer)
             clearTimeout(timer);
     }
+    if(op.provider!=='simulated'){await db.execute(sql`UPDATE ai001_operations SET result_encrypted=${encrypt(JSON.stringify({unverified_provider_result:result}))} WHERE tenant_id=${tenant}::uuid AND id=${id}::uuid AND state='dispatched' AND lease_token=${lease}::uuid`);}
     if (options.afterProviderResult)
         await options.afterProviderResult(result);
     try {
         validateAIOutput(result);
+        if(op.provider!=='simulated'&&result.actual_model!==op.model_name)throw Error('AI004_MODEL_IDENTITY_REVIEW_REQUIRED');
         const references = [];
         if (result.tool_calls?.length) {
             if (!p.capabilities.tools)
@@ -120,7 +127,8 @@ export async function commitAIResult(tenant: string, id: string, result: AIProvi
             return false;
         if (!['unknown', 'dispatched'].includes(String(o.state)) || lease && (o.lease_token !== lease || o.lease_current !== true))
             return false;
-        if (result.simulated !== true || result.reference !== 'SIM-AI-' + id || !result.usage)
+        if(o.provider!=='simulated'&&result.actual_model!==o.model_name)throw Error('AI004_MODEL_IDENTITY_REVIEW_REQUIRED');
+        if (result.simulated !== (o.provider==='simulated') || (o.provider==='simulated'?result.reference !== 'SIM-AI-' + id:!result.reference||result.reference.startsWith('SIM-')) || !result.usage)
             throw Error('AI_USAGE_UNKNOWN');
         exactObject(result.usage, ['input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_write_tokens', 'images', 'tool_units']);
         const u = result.usage;
@@ -132,10 +140,10 @@ export async function commitAIResult(tenant: string, id: string, result: AIProvi
             throw Error('AI_COST_UNKNOWN');
         await settleAIEconomy(tx, o, cost);
         const supplied = JSON.parse(decrypt(String(o.context_encrypted)));
-        const output = { text: result.text, structured: result.structured ?? null, references: [...supplied, ...references], provenance: 'simulated_model; server_tools_are_deterministic', review_required: true, certified: false };
+        const output = { actual_model:result.actual_model??o.model_name,text: result.text, structured: result.structured ?? null, references: [...supplied, ...references], provenance: o.provider==='simulated'?'simulated_model; server_tools_are_deterministic':'external_model; server_tools_are_deterministic; human_review_required', review_required: true, certified: false };
         await tx.execute(sql `UPDATE ai001_operations SET state='succeeded',actual_cost_minor=${cost.toString()}::numeric,cost_status=${(t.definition as any).knowledge === 'confirmed' ? 'confirmed' : 'estimated'},result_encrypted=${encrypt(JSON.stringify(output))},usage=${JSON.stringify(u)}::jsonb,provider_reference=${result.reference},duration_ms=${duration},error_code=NULL,lease_token=NULL,lease_until=NULL,updated_at=clock_timestamp() WHERE tenant_id=${tenant}::uuid AND id=${id}::uuid`);
         await tx.execute(sql `INSERT INTO ai001_messages(tenant_id,conversation_id,operation_id,role,content_encrypted,expires_at) VALUES(${tenant}::uuid,${o.conversation_id}::uuid,${id}::uuid,'assistant',${encrypt(JSON.stringify(output))},${new Date(String(o.expires_at)).toISOString()}) ON CONFLICT DO NOTHING`);
-        await aiEvent(tx, o, 'settled', { provider: 'simulated', model: o.model_id, cost_status: (t.definition as any).knowledge });
+        await aiEvent(tx, o, 'settled', { provider: o.provider, model: o.model_id, cost_status: (t.definition as any).knowledge });
         return true;
     });
 }
@@ -163,6 +171,7 @@ export async function recoverAI(tenant: string, id: string) {
     });
     if (!ready)
         return false;
+    const[identity]=await db.execute(sql`SELECT provider FROM ai001_operations WHERE tenant_id=${tenant}::uuid AND id=${id}::uuid`);if(identity?.provider!=='simulated'){const[saved]=await db.execute(sql`SELECT result_encrypted FROM ai001_operations WHERE tenant_id=${tenant}::uuid AND id=${id}::uuid AND state='unknown'`);if(saved?.result_encrypted){try{const recovered=JSON.parse(decrypt(String(saved.result_encrypted))).unverified_provider_result;if(recovered)return await commitAIResult(tenant,id,recovered);}catch{/* retain reserves and manual review; never retry generation */}}await db.execute(sql`UPDATE ai001_operations SET error_code='AI004_PROVIDER_LOOKUP_UNVERIFIED_MANUAL_REVIEW' WHERE tenant_id=${tenant}::uuid AND id=${id}::uuid AND state='unknown'`);return false;}
     const r = await new SimulatedAIProvider().lookup(id, tenant);
     if (!r)
         return false;

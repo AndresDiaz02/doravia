@@ -81,3 +81,8 @@ FE003: Plemsi principal por decisión del fundador; conservar adaptadores y un s
 ## COM-004 — 12 de diciembre de 2026
 
 COM004 conserva el bootstrap y catálogo COM002 byte a byte. Nueva revisión candidata en extensión; selectores explícitos por versión. No alterar contratos, precios DB históricos ni checksums previos. La migración0010 queda congelada al entregar.
+
+
+## AI-004 — 12 de diciembre de2026
+
+AI004 extiende gateway/worker/AI001 registry. No segundo ledger/asistente. Proveedores documentados inactivos; sólo laboratorio sintético con aprobación por tenant/modelo/tarea/privacidad/presupuesto. Staging/production bloqueados. Migración0011 aditiva, congelar al entregar.

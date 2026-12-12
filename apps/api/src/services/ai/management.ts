@@ -30,10 +30,10 @@ export async function aiMetrics(tenant?: string) {
     const errors = await db.execute(sql `SELECT model_id,error_code,count(*)::int requests FROM ai001_operations WHERE error_code IS NOT NULL AND (${tenant ?? null}::uuid IS NULL OR tenant_id=${tenant ?? null}::uuid) GROUP BY model_id,error_code`);
     const budgets = await db.execute(sql `SELECT scope_key,period_key,limit_minor::text,reserved_minor::text,spent_minor::text,expires_at FROM ai001_budget_accounts WHERE (${tenant ?? null}::uuid IS NULL OR tenant_id=${tenant ?? null}::uuid) ORDER BY scope_key,period_key LIMIT 100`);
     const denials = await db.execute(sql `SELECT metadata->>'code' AS code,count(*)::int requests FROM ai001_events WHERE event='request_denied' AND (${tenant ?? null}::uuid IS NULL OR tenant_id=${tenant ?? null}::uuid) GROUP BY metadata->>'code'`);
-    return { simulated: true, commercial_available: false, operations, errors, denials, budgets, cost_warning: 'Subtotal conocido; costos desconocidos no son cero.', contribution_margin: null, margin_reason: 'Faltan ingresos netos y otros costos variables verificados; usar simulador con hipótesis explícitas.', load_capacity_measured: false };
+    return { simulated: operations.every(o=>o.provider==='simulated'), commercial_available: false, operations, errors, denials, budgets, cost_warning: 'Subtotal conocido; costos desconocidos no son cero.', contribution_margin: null, margin_reason: 'Faltan ingresos netos y otros costos variables verificados; usar simulador con hipótesis explícitas.', load_capacity_measured: false };
 }
 export async function configureAIControl(actor: string, body: unknown) {
-    exactObject(body, ['enabled', 'max_concurrency', 'global_limit_minor', 'period_key', 'kill_providers', 'kill_tasks']);
+    exactObject(body, ['enabled', 'max_concurrency', 'global_limit_minor', 'period_key', 'kill_providers', 'kill_tasks', 'kill_models']);
     await ensureAIRegistry();
     if (body.enabled !== undefined && typeof body.enabled !== 'boolean')
         throw Error('AI_CONFIG_INVALID');
@@ -41,8 +41,9 @@ export async function configureAIControl(actor: string, body: unknown) {
         requireSyntheticAI();
     if (body.max_concurrency !== undefined)
         positiveInt(body.max_concurrency, 100);
-    if (body.kill_providers !== undefined && (!Array.isArray(body.kill_providers) || body.kill_providers.some(x => !['simulated', 'anthropic', 'openai', 'gemini'].includes(String(x)))))
+    if (body.kill_providers !== undefined && (!Array.isArray(body.kill_providers) || body.kill_providers.some(x => !['simulated', 'anthropic', 'openai', 'gemini', 'deepseek', 'mistral'].includes(String(x)))))
         throw Error('AI_CONFIG_INVALID');
+    if(body.kill_models!==undefined&&(!Array.isArray(body.kill_models)||body.kill_models.length>100||body.kill_models.some(x=>typeof x!=='string'||x.length>150)))throw Error('AI_CONFIG_INVALID');
     if (body.kill_tasks !== undefined && (!Array.isArray(body.kill_tasks) || body.kill_tasks.some(x => !(AI_TASKS as readonly unknown[]).includes(x))))
         throw Error('AI_CONFIG_INVALID');
     if (body.global_limit_minor !== undefined && !/^\d{1,18}$/.test(String(body.global_limit_minor)))

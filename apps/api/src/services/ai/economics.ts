@@ -59,3 +59,6 @@ export function contributionScenario(revenueNetMinor: string, aiMinor: string | 
     const abs = bp < 0n ? -bp : bp;
     return { quality: 'estimated', margin_basis_points: bp.toString(), margin_percent: `${bp < 0n ? '-' : ''}${abs / 100n}.${String(abs % 100n).padStart(2, '0')}`, target_met: bp >= 8000n, minimum_met: bp >= 7000n, warning: bp < 7000n ? 'Margen inferior al mínimo ordinario' : 'Estimación, no rentabilidad real' };
 }
+
+/** Real text-only adapters never invoke provider image/tool products. Their unknown rates remain NULL. */
+export function externalTextWorstCase(t:AITariff){return aiCostMinor({input_tokens:4096,output_tokens:256,cache_read_tokens:4096,cache_write_tokens:4096,images:0,tool_units:0},t);}

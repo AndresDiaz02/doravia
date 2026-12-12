@@ -77,3 +77,8 @@ Reutilizar FE001/COM002/FIN001-002 e INT002B; proveedor desconocido falla, capac
 ## COM-003 — 10 de diciembre de 2026
 
 COM003 conserva fuentes heredadas, fixtures rechazados y logs de fallo. 1099 unitarias, 809 PostgreSQL, 21 contratos; navegación API real local. No equivale a certificación comercial.
+
+
+## NOM-004 — 10 de diciembre de 2026
+
+NOM004: conservar fuentes heredadas y fallos. Probar aceptación perdida, efectos locales fallidos, concurrentes, ajustes, rechazo consumido sin asumir gratuidad, privacidad y restauración quiescente. Navegación API real local no es certificación DIAN.

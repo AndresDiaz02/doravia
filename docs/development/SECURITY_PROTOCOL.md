@@ -72,3 +72,8 @@ Reutilizar FE001/COM002/FIN001-002 e INT002B; proveedor desconocido falla, capac
 ## COM-003 — 10 de diciembre de 2026
 
 COM003 revalida actor antes de replay idempotente. Auditorías nuevas de comisiones/reembolsos son locales sintéticas, bloqueadas en staging. Sin desembolsos ni credenciales reales.
+
+
+## NOM-004 — 10 de diciembre de 2026
+
+NOM004: origen fiscal cifrado estricto, bindings inmutables, permisos salariales/fiscales vigentes, descargas auditadas y sin secretos en recibos/logs. CUNE/XML solo simulados; maestros salariales numéricos pendientes.

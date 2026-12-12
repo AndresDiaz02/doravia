@@ -1,0 +1,16 @@
+import{it,expect}from'vitest';
+import{payrollDocumentTotals,adjustmentMode,payrollIdentity}from'../services/payroll/electronic-contracts.js';
+import{COMMERCIAL_CATALOG,commercialPrice,fiscalProviderCatalogue}from'@workspace/shared';
+import{normalizeUnverifiedPlemsi}from'../services/fiscal/contracts.js';
+const calculation=()=>({earnings:'2000000.01',transport:'100000.00',deductions:'160000.01',health:'80000.00',pension:'80000.01',retention:'0.00',other_deductions:'0.00',net:'1940000.00',lines:[{kind:'base',amount:'2000000.01'}],approval_ready:true,approval_blockers:[]});
+it('uses exact deterministic earned less deducted without double-counting transport',()=>expect(payrollDocumentTotals(calculation())).toEqual({earned:'2100000.01',deducted:'160000.01',net:'1940000.00',currency:'COP',source:'approved_deterministic_calculation',provider_mapping_verified:false}));
+it.each(['earnings','transport','deductions','net','health','pension','retention','other_deductions'])('blocks unknown %s instead of assuming zero',field=>expect(()=>payrollDocumentTotals({...calculation(),[field]:null})).toThrow());
+it('rejects unbalanced net',()=>expect(()=>payrollDocumentTotals({...calculation(),net:'1'})).toThrow('INCONSISTENT_TOTALS'));
+it('rejects inconsistent deduction detail',()=>expect(()=>payrollDocumentTotals({...calculation(),health:'0'})).toThrow('DEDUCTION_MISMATCH'));
+it('rejects blocked approved-looking calculations',()=>expect(()=>payrollDocumentTotals({...calculation(),approval_blockers:['IBC_UNKNOWN']})).toThrow('UNKNOWN_CALCULATION'));
+it('keeps replacement and deletion distinct',()=>{expect(adjustmentMode('replace')).toBe('replace');expect(adjustmentMode('delete')).toBe('delete');expect(()=>adjustmentMode('cancel')).toThrow()});
+it.each(['',null,'name\u0000'])('requires safe personal identification %s',value=>expect(()=>payrollIdentity(value,'EMPLOYEE')).toThrow());
+it('all real providers remain unverified for payroll and adjustments',()=>{for(const p of fiscalProviderCatalogue().filter(p=>!p.simulated)){expect(p.capabilities.nomina_electronica.send).toBe('unverified');expect(p.capabilities.ajuste_nomina.lookup).toBe('unverified');expect(p.real_emission_enabled).toBe(false)}});
+it('HTTP200 is not DIAN acceptance',()=>expect(normalizeUnverifiedPlemsi(200,'id','hash').outcome).toBe('pending'));
+it.each([['nomina_semilla',14900],['nomina_raiz',29900],['nomina_brote',54900],['nomina_plus',89900],['nomina_pro',139900]])('preserves candidate price %s', (sku,price)=>{expect(commercialPrice(String(sku),'mensual')).toBe(price);expect(commercialPrice(String(sku),'anual')).toBe(Number(price)*10)});
+it('keeps business payroll and 360 packages blocked',()=>{expect(COMMERCIAL_CATALOG.packages).toHaveLength(4);expect(COMMERCIAL_CATALOG.offers).toHaveLength(16)});

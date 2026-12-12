@@ -1,0 +1,2 @@
+import{readFileSync}from'node:fs';import{bootstrapRuntime,requireSimulatedWorker}from'../../apps/api/src/runtime/bootstrap.js';await bootstrapRuntime();requireSimulatedWorker('fiscal');
+const{closeDatabase}=await import('../../packages/db/src/index.js');try{const f=JSON.parse(readFileSync('/dev/shm/nom004-browser-private/payroll.json','utf8'));const{runFiscalWorkerBatch}=await import('../../apps/api/src/services/fiscal/worker.js');console.log(JSON.stringify({synthetic:true,...await runFiscalWorkerBatch(f.tenant,20)}));}finally{await closeDatabase();}

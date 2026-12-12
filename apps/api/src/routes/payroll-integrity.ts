@@ -1,3 +1,4 @@
+import{prepareElectronicPayroll,electronicPayrollStatus,electronicPayrollDetail,electronicPayrollEvidence,recoverElectronicPayroll}from'../services/payroll/electronic.js';
 import{reviewedSettlementPreview}from'../services/payroll/nom003/settlement.js';
 import{createRevision,revisionStatus}from'../services/payroll/nom003/versions.js';
 import{reverseSimulatedPayment,reconciliationMonth}from'../services/payroll/nom003/recovery.js';
@@ -16,6 +17,11 @@ import {preparePayrollFiscal,preparePayrollAdjustment} from '../services/payroll
 const r=Router();const handle=(fn:(q:any,s:any)=>Promise<any>)=>(q:any,s:any)=>fn(q,s).catch(error=>{if(s.headersSent)throw error;return s.status(409).json({code:'NOM001_REVIEW_REQUIRED',error:'Operación no completada. Revisa autorización, contrato, vigencias, novedades, versión y configuración. No se realizó un pago ni emisión real.'});});
 r.use((_q,s,next)=>{s.header('Cache-Control','private, no-store');next();});
 const key=(q:any)=>q.header('Idempotency-Key');
+r.get('/nom004/estado',handle(async(q,s)=>s.json(await electronicPayrollStatus(q.tenantId,q.userId))));
+r.post('/nom004/liquidaciones/:id/preparar',handle(async(q,s)=>s.json(await prepareElectronicPayroll(q.tenantId,q.userId,q.params.id,q.body,key(q)))));
+r.get('/nom004/documentos/:id',handle(async(q,s)=>s.json(await electronicPayrollDetail(q.tenantId,q.userId,q.params.id))));
+r.post('/nom004/documentos/:id/recuperar',handle(async(q,s)=>{exactObject(q.body,['reason']);s.json(await recoverElectronicPayroll(q.tenantId,q.userId,q.params.id,q.body.reason,key(q)));}));
+r.get('/nom004/documentos/:id/evidencias/:evidence',handle(async(q,s)=>{const r=await electronicPayrollEvidence(q.tenantId,q.userId,q.params.id,q.params.evidence);if(!r)return s.status(404).json({error:'Evidencia no disponible'});if(q.query.format==='json')return s.json(r);s.type(r.type).header('Content-Disposition','attachment; filename="nomina-SIMULACION.xml"').send(r.content);}));
 r.post('/nom003/liquidacion-previa',handle(async(q,s)=>s.json(await reviewedSettlementPreview(q.tenantId,q.userId,q.body))));
 r.get('/nom003/periodos/:id/revision',handle(async(q,s)=>s.json(await revisionStatus(q.tenantId,q.userId,q.params.id))));
 r.post('/nom003/periodos/:id/revision',handle(async(q,s)=>s.json(await createRevision(q.tenantId,q.userId,q.params.id,q.body,key(q)))));

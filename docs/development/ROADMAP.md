@@ -71,3 +71,8 @@ Reutilizar FE001/COM002/FIN001-002 e INT002B; proveedor desconocido falla, capac
 ## COM-003 — 10 de diciembre de 2026
 
 COM003 implementado localmente con solicitudes revisables, escenarios y auditoría candidata. Pendientes: tarifas/impuestos, escritor de comisión legado, prorrateo/cancelación/reembolso y aprobación comercial. INT002 remoto sigue pendiente; no se inicia NOM004.
+
+
+## NOM-004 — 10 de diciembre de 2026
+
+NOM004 implementa núcleo local de nómina electrónica simulada sobre snapshot aprobado. Pendientes: contrato/proveedor real, anexo/firma/CUNE, consolidación mensual quincenal, ajustes monetarios/cadenas, revisión laboral/contable/privacidad y costos/criterios comerciales. NO-GO fiscal/comercial/productivo. INT002 no se reabre.

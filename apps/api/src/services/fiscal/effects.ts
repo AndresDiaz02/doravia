@@ -34,6 +34,11 @@ export async function applyFiscalLocalEffects(tx: FinancialTx, d: FiscalDocument
         // A local sale was already posted/despatched. No new revenue, stock or COGS.
         await tx.execute(sql `UPDATE ventas_pos SET estado_dian=${d.simulated ? 'simulado' : 'enviado'},error_dian=NULL WHERE tenant_id=${d.tenant_id}::uuid AND id=${d.business_id}::uuid`);
     }
+    else if(d.local_policy==='nom004_existing' && d.simulated && ['nomina_electronica','ajuste_nomina'].includes(d.kind)){
+        const {payrollFiscalSource}=await import('../payroll/electronic.js');
+        const source=await payrollFiscalSource(tx,d.tenant_id,d.business_id,d.kind);journal=String(source.asiento_id);
+        // Fiscal simulation records completion only; no new payroll, payment, reversal or accounting.
+    }
     else if(d.local_policy==='nom001_existing' && d.simulated && d.kind==='nomina_electronica'){
         const [run]=await tx.execute(sql`SELECT r.id,r.asiento_id FROM nom001_runs r JOIN nominas_detalle l ON l.nomina_periodo_id=r.period_id JOIN nom001_calculations c ON c.run_id=r.id AND c.employee_id=l.empleado_id AND c.tenant_id=r.tenant_id JOIN asientos_contables a ON a.id=r.asiento_id AND a.tenant_id=r.tenant_id WHERE r.tenant_id=${d.tenant_id}::uuid AND l.id=${d.business_id}::uuid AND r.state='posted' AND a.integrity_version=1 AND a.source_type='nomina' FOR SHARE OF r`);
         if(!run)throw Error('PAYROLL_LOCAL_ACCOUNTING_REVIEW_REQUIRED');journal=String(run.asiento_id);

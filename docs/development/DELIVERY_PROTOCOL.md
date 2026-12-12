@@ -80,3 +80,8 @@ Reutilizar FE001/COM002/FIN001-002 e INT002B; proveedor desconocido falla, capac
 ## COM-003 — 10 de diciembre de 2026
 
 COM003: 24 bundles históricos conservados y verificados por SHA256; nueva entrega incremental incluye solo bundle actual y evidencias nuevas. Clon independiente, fsck completo y SHA256 ZIP externo. Sin duplicar respaldos históricos.
+
+
+## NOM-004 — 10 de diciembre de 2026
+
+NOM004 entrega incremental: conservar25bundles históricos verificados; solo bundle completo actual y evidencia nueva en ZIP. Excluir claves/binding privados y dump sintético privado; SHA256 externo, clon independiente y fsck completo.

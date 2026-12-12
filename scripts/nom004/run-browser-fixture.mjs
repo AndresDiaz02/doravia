@@ -1,0 +1,2 @@
+import{readFileSync}from'node:fs';import{spawnSync}from'node:child_process';
+const env=JSON.parse(readFileSync('/dev/shm/nom004-browser-private/runtime-env.json','utf8'));const r=spawnSync(process.execPath,['--import','./apps/api/node_modules/tsx/dist/loader.mjs','./scripts/nom004/prepare-browser.mts'],{cwd:'/workspace/doravia-audit',env:{...env,PATH:process.env.PATH},stdio:'inherit'});process.exitCode=r.status??1;

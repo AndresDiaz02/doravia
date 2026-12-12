@@ -1,0 +1,2 @@
+import{queryClient,closeDatabase}from'../../packages/db/src/index.js';import{authorizeLocalSimulatedWorkers}from'../../apps/api/src/runtime/fixture.js';
+try{const u=new URL(process.env.DATABASE_URL!);if(u.hostname!=='127.0.0.1'||u.pathname!=='/doravia_stage_int002b_nom004')throw Error('EXCLUSIVE_LOCAL_DB_REQUIRED');console.log(JSON.stringify(await authorizeLocalSimulatedWorkers(queryClient,'/dev/shm/nom004-browser-private',['fiscal'])));}finally{await closeDatabase();}

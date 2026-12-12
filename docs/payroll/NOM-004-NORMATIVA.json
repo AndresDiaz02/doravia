@@ -1,0 +1,172 @@
+[
+  {
+    "topic": "naturaleza fiscal",
+    "article": "1.5.3.2.1",
+    "requirement": "Soporte tributario; no acredita por sí mismo cálculo laboral, causación o pago",
+    "implementation": "Estados separados; solo simulación",
+    "status": "partial",
+    "official_source": "https://normograma.dian.gov.co/dian/compilacion/docs/resolucion_dian_0227_2025.htm",
+    "consulted": "2026-12-10",
+    "legal_approval": false
+  },
+  {
+    "topic": "periodicidad",
+    "article": "1.5.3.2.2",
+    "requirement": "Mensual aunque los pagos se realicen en períodos menores",
+    "implementation": "Original mensual revisado; consolidación de quincenas bloqueada",
+    "status": "partial",
+    "official_source": "https://normograma.dian.gov.co/dian/compilacion/docs/resolucion_dian_0227_2025.htm",
+    "consulted": "2026-12-10",
+    "legal_approval": false
+  },
+  {
+    "topic": "empleador y beneficiario",
+    "article": "1.5.3.3.1 numerales 2-3",
+    "requirement": "Nombre e identificación del empleador y beneficiario",
+    "implementation": "Validación interna no vacía y pertenencia; catálogos/anexo por verificar",
+    "status": "partial",
+    "official_source": "https://normograma.dian.gov.co/dian/compilacion/docs/resolucion_dian_0227_2025.htm",
+    "consulted": "2026-12-10",
+    "legal_approval": false
+  },
+  {
+    "topic": "denominación y conceptos",
+    "article": "1.5.3.3.1 numerales 1,6-9",
+    "requirement": "Denominación, conceptos, devengados, deducidos, diferencia y anexo técnico",
+    "implementation": "DTO interno, decimales y conciliación; no XML certificado",
+    "status": "partial",
+    "official_source": "https://normograma.dian.gov.co/dian/compilacion/docs/resolucion_dian_0227_2025.htm",
+    "consulted": "2026-12-10",
+    "legal_approval": false
+  },
+  {
+    "topic": "numeración",
+    "article": "1.5.3.3.1 numeral 5",
+    "requirement": "Sistema interno de numeración consecutiva",
+    "implementation": "Reserva FE001 concurrente; ámbitos sintéticos reutilizan infraestructura de resoluciones, sin afirmar resolución DIAN requerida para nómina",
+    "status": "local_simulated",
+    "official_source": "https://normograma.dian.gov.co/dian/compilacion/docs/resolucion_dian_0227_2025.htm",
+    "consulted": "2026-12-10",
+    "legal_approval": false
+  },
+  {
+    "topic": "CUNE",
+    "article": "1.5.3.5.1.3",
+    "requirement": "Identificación conforme al anexo técnico",
+    "implementation": "Solo SIM-CUNE; no se calcula CUNE real",
+    "status": "blocked_real",
+    "official_source": "https://normograma.dian.gov.co/dian/compilacion/docs/resolucion_dian_0227_2025.htm",
+    "consulted": "2026-12-10",
+    "legal_approval": false
+  },
+  {
+    "topic": "plazo",
+    "article": "1.5.3.4.1.1",
+    "requirement": "Texto: dentro de los diez (10) primeros días del mes siguiente al pago o abono en cuenta",
+    "implementation": "Referencia informativa; calendario, excepciones y automatización legal no habilitados",
+    "status": "blocked_real",
+    "official_source": "https://normograma.dian.gov.co/dian/compilacion/docs/resolucion_dian_0227_2025.htm",
+    "consulted": "2026-12-10",
+    "legal_approval": false
+  },
+  {
+    "topic": "habilitación",
+    "article": "1.5.3.5.1.1",
+    "requirement": "Habilitación previa del sujeto/software",
+    "implementation": "No habilitación, certificado o credencial real",
+    "status": "blocked_real",
+    "official_source": "https://normograma.dian.gov.co/dian/compilacion/docs/resolucion_dian_0227_2025.htm",
+    "consulted": "2026-12-10",
+    "legal_approval": false
+  },
+  {
+    "topic": "firma/software/medio de pago",
+    "article": "1.5.3.3.1 numerales 10-13",
+    "requirement": "Medio de pago, fecha/hora, firma e identificación del proveedor/software",
+    "implementation": "Mapeo real pendiente; no se infiere pago ni se inventa firma",
+    "status": "blocked_real",
+    "official_source": "https://normograma.dian.gov.co/dian/compilacion/docs/resolucion_dian_0227_2025.htm",
+    "consulted": "2026-12-10",
+    "legal_approval": false
+  },
+  {
+    "topic": "validación",
+    "article": "1.5.3.5.1.7 y 1.5.3.5.1.8",
+    "requirement": "Resultado de validación y alcance",
+    "implementation": "FE001 conserva evidencia y distingue HTTP de aceptación; únicamente simulado",
+    "status": "local_simulated",
+    "official_source": "https://normograma.dian.gov.co/dian/compilacion/docs/resolucion_dian_0227_2025.htm",
+    "consulted": "2026-12-10",
+    "legal_approval": false
+  },
+  {
+    "topic": "notas ajuste",
+    "article": "1.5.3.5.1.9",
+    "requirement": "Reemplazo y eliminación; referencia al original; número reemplazado no se reutiliza",
+    "implementation": "Modos candidatos separados; primer ajuste a original NOM004 completado. Cadenas, corrección monetaria y mapeo XML bloqueados",
+    "status": "partial",
+    "official_source": "https://normograma.dian.gov.co/dian/compilacion/docs/resolucion_dian_0227_2025.htm",
+    "consulted": "2026-12-10",
+    "legal_approval": false
+  },
+  {
+    "topic": "eliminación",
+    "article": "1.5.3.5.1.9",
+    "requirement": "Texto excluye numerales 4,5,6,11 del artículo para eliminación",
+    "implementation": "DTO elimina importes y datos personales innecesarios; sin anulación comercial/contable",
+    "status": "partial",
+    "official_source": "https://normograma.dian.gov.co/dian/compilacion/docs/resolucion_dian_0227_2025.htm",
+    "consulted": "2026-12-10",
+    "legal_approval": false
+  },
+  {
+    "topic": "anexo técnico",
+    "article": "1.5.3.7.1 y 1.5.3.7.2",
+    "requirement": "Adopción y divulgación del anexo técnico; texto consultado refiere versión 1.0",
+    "implementation": "XSD, reglas, catálogos, firma y versión operativa no validados: emisión real bloqueada",
+    "status": "blocked_real",
+    "official_source": "https://normograma.dian.gov.co/dian/compilacion/docs/resolucion_dian_0227_2025.htm",
+    "consulted": "2026-12-10",
+    "legal_approval": false
+  },
+  {
+    "topic": "conservación",
+    "article": "1.5.3.8.2",
+    "requirement": "Remite ET632, Ley962 art46 mod Ley1819 art304 y Ley527 arts12-13",
+    "implementation": "Evidencias cifradas y hashes; retención legal, custodia y pruebas externas pendientes; sin borrado automático",
+    "status": "partial",
+    "official_source": "https://normograma.dian.gov.co/dian/compilacion/docs/resolucion_dian_0227_2025.htm",
+    "consulted": "2026-12-10",
+    "legal_approval": false
+  },
+  {
+    "topic": "representación gráfica",
+    "article": "1.5.3.8.3",
+    "requirement": "Representación del documento según norma/anexo",
+    "implementation": "Desprendible previo es simulación laboral, no PDF fiscal certificado",
+    "status": "blocked_real",
+    "official_source": "https://normograma.dian.gov.co/dian/compilacion/docs/resolucion_dian_0227_2025.htm",
+    "consulted": "2026-12-10",
+    "legal_approval": false
+  },
+  {
+    "topic": "idioma/moneda",
+    "article": "1.5.3.8.5",
+    "requirement": "Español y peso colombiano",
+    "implementation": "UI española y DTO COP; no certificación fiscal",
+    "status": "local_simulated",
+    "official_source": "https://normograma.dian.gov.co/dian/compilacion/docs/resolucion_dian_0227_2025.htm",
+    "consulted": "2026-12-10",
+    "legal_approval": false
+  },
+  {
+    "topic": "datos personales",
+    "article": "1.5.3.9.4 a 1.5.3.9.8",
+    "requirement": "Transferencia, obligaciones, reserva y confidencialidad",
+    "implementation": "Permisos vigentes, cifrado snapshots/evidencias, logs sin contenido; maestros salariales heredados siguen numéricos",
+    "status": "partial",
+    "official_source": "https://normograma.dian.gov.co/dian/compilacion/docs/resolucion_dian_0227_2025.htm",
+    "consulted": "2026-12-10",
+    "legal_approval": false
+  }
+]

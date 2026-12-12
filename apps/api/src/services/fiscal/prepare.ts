@@ -16,17 +16,17 @@ import { scaled, decimal } from '../../lib/valuation-decimal.js';
 export type PrepareFiscalInput = {
     kind: FiscalKind;
     product: Product;
-    business_type: 'factura' | 'venta_pos' | 'nota_credito' | 'nota_debito' | 'nomina_detalle' | 'fiscal_draft';
+    business_type: 'factura' | 'venta_pos' | 'nota_credito' | 'nota_debito' | 'nomina_detalle' | 'fiscal_draft' | 'payroll_snapshot';
     business_id: string;
     scope_id: string;
     quota_period: string;
     original_document_id?: string;
 };
-export async function prepareFiscalDocument(tenant: string, actor: string, input: PrepareFiscalInput, key: string) {
+export async function prepareFiscalDocument(tenant: string, actor: string, input: PrepareFiscalInput, key: string, executor?: FinancialTx) {
     if (!key || key.length < 8 || key.length > 200 || !FISCAL_KINDS.includes(input.kind))
         throw Error('FISCAL_IDENTITY_REQUIRED');
     const requestHash = payloadHash(input);
-    return db.transaction(async (tx) => {
+    const work = async (tx: FinancialTx) => {
         await requireFiscalMode(tx, tenant);
         await requireFiscalActor(tx, tenant, actor,input.kind);
         const entitlement = await fiscalEntitlement(tx, tenant, input.product);
@@ -38,7 +38,7 @@ export async function prepareFiscalDocument(tenant: string, actor: string, input
             return old as unknown as FiscalDocument;
         }
         const mapping: Record<string, string> = { factura_electronica: 'factura', equivalente_pos: 'venta_pos', nota_credito: 'nota_credito', nota_debito: 'nota_debito', nomina_electronica: 'nomina_detalle', documento_soporte: 'fiscal_draft', ajuste_nomina: 'fiscal_draft' };
-        if (mapping[input.kind] !== input.business_type)
+        if (mapping[input.kind] !== input.business_type && !(input.business_type==='payroll_snapshot' && ['nomina_electronica','ajuste_nomina'].includes(input.kind)))
             throw Error('DOCUMENT_KIND_SOURCE_MISMATCH');
         if (input.kind === 'equivalente_pos' && input.product !== 'pos' || ['nomina_electronica', 'ajuste_nomina'].includes(input.kind) && input.product !== 'nomina')
             throw Error('DOCUMENT_PRODUCT_MISMATCH');
@@ -60,6 +60,7 @@ export async function prepareFiscalDocument(tenant: string, actor: string, input
         let policy = input.business_type === 'factura' ? (input.product === 'facturacion' ? 'nova_document' : 'erp_invoice') : input.business_type === 'venta_pos' ? 'pos_existing' : 'restricted';
         if (input.business_type === 'factura' && !['facturacion', 'erp'].includes(input.product))
             throw Error('POS_BUYER_INVOICE_POLICY_REQUIRED');
+        if(input.business_type==='payroll_snapshot' && snapshot.integration==='NOM004_APPROVED_SNAPSHOT')policy='nom004_existing';
         if(input.business_type==='nomina_detalle' && snapshot.integration==='NOM001_POSTED_SYNTHETIC')policy='nom001_existing';
         const physical = (snapshot.physical as {
             product_id: string;
@@ -104,7 +105,8 @@ export async function prepareFiscalDocument(tenant: string, actor: string, input
         await fiscalJob(tx, d, 'send');
         await fiscalEvent(tx, d, 'prepared', { simulated: true, cost_known: false });
         return d;
-    });
+    };
+    return executor ? work(executor) : db.transaction(work);
 }
 async function adoptLegacyNovaQuota(tx: FinancialTx, tenant: string, limit: number | null, period: string, business: string) {
     const year = new Date().getUTCFullYear();
@@ -120,6 +122,7 @@ async function adoptLegacyNovaQuota(tx: FinancialTx, tenant: string, limit: numb
     await tx.execute(sql `INSERT INTO commercial_resource_accounts(tenant_id,resource,period_key,starts_at,expires_at,hard_limit,consumed,budget_minor,config) VALUES(${tenant}::uuid,'factura_electronica',${period},${year + '-01-01'}::date,${year + 1 + '-01-01'}::date,${limit},${Number(used.n)},NULL,'{"fe001_reviewed":true,"source":"legacy_annual_nova","cost_status":"unknown"}'::jsonb) ON CONFLICT DO NOTHING`);
 }
 async function fiscalSnapshot(tx: FinancialTx, tenant: string, i: PrepareFiscalInput): Promise<Record<string, any>> {
+    if(i.business_type==='payroll_snapshot'){const {payrollFiscalSource}=await import('../payroll/electronic.js');return payrollFiscalSource(tx,tenant,i.business_id,i.kind);}
     if (i.business_type === 'factura') {
         const [f] = await tx.execute(sql `SELECT * FROM facturas WHERE tenant_id=${tenant}::uuid AND id=${i.business_id}::uuid FOR UPDATE`);
         const [origin] = await tx.execute(sql `SELECT business_id FROM fe001_draft_origins WHERE tenant_id=${tenant}::uuid AND business_id=${i.business_id}::uuid`);

@@ -1,0 +1,3 @@
+/** Explicit synthetic fixture allocation; not a runtime or commercial initializer. */
+import{readFileSync}from'node:fs';import{bootstrapRuntime}from'../../apps/api/src/runtime/bootstrap.js';await bootstrapRuntime();const d=await import('../../packages/db/src/index.js');
+try{const u=JSON.parse(readFileSync('/dev/shm/nom004-browser-private/synthetic-users.json','utf8')).users.find((x:any)=>x.kind==='nomina');await d.db.insert(d.pool_documentos_nomina_tenant).values({tenant_id:u.id,plan_slug:'nomina_semilla',documentos_incluidos:10,fecha_renovacion:'2027-01-01',limite_acumulacion:20}).onConflictDoNothing();console.log(JSON.stringify({synthetic_fixture_only:true,legacy_subscription_allocation_present:true,commercial_activation:false}));}finally{await d.closeDatabase();}

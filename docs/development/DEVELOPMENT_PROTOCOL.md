@@ -66,3 +66,8 @@ Reutilizar FE001/COM002/FIN001-002 e INT002B; proveedor desconocido falla, capac
 ## COM-003 — 10 de diciembre de 2026
 
 COM003 reutiliza catálogo, PAY002/SUB001 y ledger; solicitudes de cambios requieren revisión y no modifican derechos automáticamente. Precios candidatos sin aprobación unilateral.
+
+
+## NOM-004 — 10 de diciembre de 2026
+
+NOM004 autorizado: snapshot mensual revisado y contabilizado como fuente fiscal; nunca promover detalle antiguo de una revisión. Reutilizar outbox y ledger existentes. Quincenas requieren consolidación fiscal aprobada.

@@ -1,0 +1,52 @@
+name: Staging isolated validation
+on:
+  push:
+    branches: [feat/int-002-staging-integration]
+permissions:
+  contents: read
+concurrency:
+  group: staging-isolated-validation
+  cancel-in-progress: false
+jobs:
+  isolated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.13.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.5
+      - name: Prepare dependencies without any staging secrets
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-16
+          command -v chromium || command -v google-chrome
+          pnpm install --frozen-lockfile --store-dir ${{ github.workspace }}/.ci-regenerable/store --virtual-store-dir ${{ github.workspace }}/.ci-regenerable/modules
+      - name: Probe direct staging TLS without credentials or SQL
+        env:
+          INT002_OUTPUT: ${{ github.workspace }}/.ci-evidence/run
+        run: python3 scripts/int002/probe-neon.py
+      - name: Verify only synthetic local resources inside kernel namespaces
+        env:
+          CI: true
+          INT002_OUTPUT: ${{ github.workspace }}/.ci-evidence/run
+          INT002_WORK_DIR: /dev/shm/int002-ci-work
+          INT002_PRIVATE_DIR: /dev/shm/int002-ci-private
+          INT002_PG_BIN: /usr/lib/postgresql/16/bin
+          INT002_STORE: ${{ github.workspace }}/.ci-regenerable/store
+          INT002_VIRTUAL_STORE: ${{ github.workspace }}/.ci-regenerable/modules
+        run: scripts/int002/isolated-run.sh
+      - name: Save only nonsecret verification logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: staging-isolated-validation
+          path: ${{ github.workspace }}/.ci-evidence/run
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 9

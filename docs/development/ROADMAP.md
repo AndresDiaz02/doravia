@@ -91,3 +91,8 @@ COM004 local: catálogo candidato, simulador, cotizaciones, bolsa y contador exe
 ## AI-004 — 12 de diciembre de2026
 
 AI004 local: cinco adaptadores documentados, autorización de laboratorio y economía preparados. Pendientes: selección/modelopin, claves autorizadas, privacidad/retención/región, tarifas y ensayo real con presupuesto explícito; imágenes necesitan costo máximo, Anthropic JSON nativo pendiente, créditos/recargas por aprobar. Sin activación comercial, fiscal o productiva ni reaperturaINT002.
+
+
+## INT-002 — Integración desde AI004
+
+INT002 localGO; pendiente pushautorizado+Actions/TLSsincredenciales y aislamientoegresspermanente. Después autorizaciónacotada provisiónNeon/rol/binding/custodia y desplieguesexclusivosstagingexistentes. Render suspendido hasta evidencia; no nuevasfases ni infraestructura duplicada; fiscal/comercial/producciónNOGO.

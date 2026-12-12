@@ -9,7 +9,8 @@
     "typecheck": "tsc --project tsconfig.json --noEmit",
     "start": "tsx src/index.ts",
     "test": "vitest run",
-    "test:integration": "node ../../scripts/run-api-postgres-integration.mjs"
+    "test:integration": "node ../../scripts/run-api-postgres-integration.mjs",
+    "start:staging": "tsx src/cli/staging-start.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.26.0",

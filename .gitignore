@@ -36,3 +36,8 @@ pnpm-debug.log*
 
 # Backups locales
 backups/
+
+# Regenerable local staging verification only
+.ci-regenerable/
+.ci-evidence/
+__pycache__/

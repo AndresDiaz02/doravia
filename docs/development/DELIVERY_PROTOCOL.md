@@ -100,3 +100,8 @@ COM004: preservar27bundles históricos originales y manifiesto; ZIP incremental 
 ## AI-004 — 12 de diciembre de2026
 
 AI004 incremental: conservar28bundles verificados y manifiesto. Sólo bundle completo actual+nuevas evidencias enZIP; SHA256 externo, PAYLOAD, CRC y clon/fsck. Excluir claves/bindings/dumps. No afirmar respaldo externo de nueva entrega sin verificarlo.
+
+
+## INT-002 — Integración desde AI004
+
+INT002: preservar29bundles y archivoshistóricos. Incremental sólobundleactual+nuevas evidencias/manifiesto, ZIPCRC/PAYLOAD/SHAexterno, clon/fsck. Excluir claves/binding/dumps. No asumir respaldo externonuevo.

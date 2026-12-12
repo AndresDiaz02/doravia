@@ -1,0 +1,15 @@
+{
+  "api": "https://doravia-api-staging.onrender.com",
+  "erp": "https://doravia-erp-staging.pages.dev",
+  "pos": "https://doravia-pos-staging.pages.dev",
+  "landing": "https://doravia-landing-staging.pages.dev",
+  "render_service_id": "srv-dcdg48u8bjmc738p82pg",
+  "neon_project_id": "dark-shape-36730892",
+  "neon_branch_id": "br-bitter-smoke-bdq1wnwv",
+  "database_name": "doravia_staging",
+  "runtime_storage": "/tmp/doravia-staging/storage",
+  "provider_mode": "simulated",
+  "workers": [],
+  "external_operations_authorized": false,
+  "database_host": "ep-cool-morning-bdjee3z3.c-8.us-east-2.aws.neon.tech"
+}

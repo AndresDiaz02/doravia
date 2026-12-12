@@ -86,3 +86,8 @@ COM004 conserva el bootstrap y catálogo COM002 byte a byte. Nueva revisión can
 ## AI-004 — 12 de diciembre de2026
 
 AI004 extiende gateway/worker/AI001 registry. No segundo ledger/asistente. Proveedores documentados inactivos; sólo laboratorio sintético con aprobación por tenant/modelo/tarea/privacidad/presupuesto. Staging/production bloqueados. Migración0011 aditiva, congelar al entregar.
+
+
+## INT-002 — Integración desde AI004
+
+INT002 local integrado desdeAI004; reutilizar migrador/loader/binding existentes. Entrada start:staging crea storage sólo tras firma. No cambiar main ni desplegar sin autorización específica.

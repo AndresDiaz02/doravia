@@ -92,3 +92,8 @@ COM004 cotizaciones: precio sólo servidor, campos permitidos, clave persistente
 ## AI-004 — 12 de diciembre de2026
 
 AI004: claves cifradas con decryptEncrypted estricto, revisiones/eventos inmutables, revocación; no secretos en informes/logs/ZIP. Inventariostaging y loader cubren credential singular/plural y prefijosDeepSeek/Mistral. Datos personales, financieros y del modelo nunca son permisos. No liberar incertidumbre ni reenviar generación.
+
+
+## INT-002 — Integración desde AI004
+
+INT002: namespaces red/PID/mounts, sóloloopback, sockets hostocultos, capdrop/no-new-privs para fixtures. Evidencia local no prueba egressoRender. No habilitar hostingremoto por bloquearfetch; TLSverify-full y operador separado del runtime.

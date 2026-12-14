@@ -1,5 +1,7 @@
+import{realpathSync}from'node:fs';
 import{describe,it,expect,beforeEach,afterEach,vi}from'vitest';import express from'express';import type{Server}from'node:http';import type{AddressInfo}from'node:net';
 import{safeRecord,errorCode,safeSentryEvent,safeSentryTransaction,requestContext}from'../ops/logging.js';import{healthRouter,observeHTTP,admission,runtime,requestGroup}from'../ops/http.js';import{gracefulShutdown}from'../ops/shutdown.js';import{storageCapacity,persistentEvidenceDirectory}from'../ops/storage.js';import{boundedInteger,connectionOptions}from'../../../../packages/db/src/connection-options.js';import{migrationURL}from'../../../../packages/db/src/migration-lock.js';
+const evidenceRoot=realpathSync(process.cwd());
 const servers:Server[]=[];async function serve(app:express.Express){const s=await new Promise<Server>(r=>{const a=app.listen(0,'127.0.0.1',()=>r(a));});servers.push(s);return{server:s,url:'http://127.0.0.1:'+(s.address()as AddressInfo).port};}
 beforeEach(()=>{runtime.active=0;runtime.draining=false;});afterEach(async()=>{for(const s of servers.splice(0)){s.closeAllConnections();await new Promise<void>(r=>s.close(()=>r()));}});
 describe('OPS001 privacy, lifecycle and budgets',()=>{
@@ -16,9 +18,9 @@ describe('OPS001 privacy, lifecycle and budgets',()=>{
  it.each(['postgresql://a:b@cluster-pooler.example/db','postgresql://a:b@pgbouncer.example/db'])('session lock refuses transaction pool %s',url=>expect(()=>migrationURL({DATABASE_URL:url,MIGRATION_CONNECTION_MODE:'direct'})).toThrow('DIRECT'));
  it('remote direct mode requires operator attestation',()=>expect(()=>migrationURL({DATABASE_URL:'postgresql://a:b@remote.invalid/db'})).toThrow('ATTESTED'));
  it('direct migration URL is distinct from pooled business URL',()=>expect(migrationURL({DATABASE_URL:'postgresql://x:y@a-pooler.invalid/db',DATABASE_MIGRATION_URL:'postgresql://x:y@direct.invalid/db',MIGRATION_CONNECTION_MODE:'direct'})).toContain('direct.invalid'));
- it('storage rejects invalid estimates without allocating disk',()=>{expect(()=>storageCapacity('/workspace',-1)).toThrow();expect(storageCapacity('/workspace',Number.MAX_SAFE_INTEGER).ok).toBe(false);});
- it('evidence cannot be placed in volatile runtime',()=>expect(()=>persistentEvidenceDirectory('/dev/shm')).toThrow());
- it('workspace evidence remains persistent',()=>expect(persistentEvidenceDirectory('/workspace')).toBe('/workspace'));
+ it('storage rejects invalid estimates without allocating disk',()=>{expect(()=>storageCapacity(evidenceRoot,-1)).toThrow();expect(storageCapacity(evidenceRoot,Number.MAX_SAFE_INTEGER).ok).toBe(false);});
+ it('evidence cannot be placed in volatile runtime',()=>expect(()=>persistentEvidenceDirectory('/dev/shm',evidenceRoot)).toThrow());
+ it('workspace evidence remains persistent',()=>expect(persistentEvidenceDirectory(evidenceRoot,evidenceRoot)).toBe(evidenceRoot));
  it('route grouping cannot log identifiers or query strings',()=>{expect(requestGroup('/api/nomina/employee-private-id')).toBe('nomina');expect(requestGroup('/api/secret-SALARY')).toBe('other');});
  it('liveness survives a DB outage but readiness fails without private error',async()=>{const app=express();app.use(healthRouter(async()=>{throw Error('postgres://secret/private salary');}));const{url}=await serve(app);expect((await fetch(url+'/live')).status).toBe(200);const r=await fetch(url+'/ready');expect(r.status).toBe(503);expect(await r.text()).not.toContain('secret');});
  it('missing schema cannot be reported ready',async()=>{const app=express();app.use(healthRouter(async()=>false));const{url}=await serve(app);expect((await fetch(url+'/health')).status).toBe(503);});

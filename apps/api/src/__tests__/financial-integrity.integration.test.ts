@@ -89,6 +89,41 @@ describe("FIN001 synthetic financial transactions", () => {
     it('cross-company reversal and accounts are rejected', async () => { const a = await fixture(), b = await fixture(), id = await manual(a); await expect(c.revertirAsiento(b.t.id, id, today(), 'Synthetic')).rejects.toThrow(); await expect(c.crearAsientoManual(b.t.id, { fecha: today(), descripcion: 'Cross company', lineas: [{ cuenta_id: a.accounts['1110'], debito: 100 }, { cuenta_id: b.accounts['4135'], credito: 100 }] })).rejects.toThrow(); });
     it('closed periods reject new postings and reversals', async () => { const f = await fixture(), id = await manual(f); await d.db.insert(d.periodos_contables).values({ tenant_id: f.t.id, nombre: 'Synthetic closed', fecha_inicio: today(), fecha_fin: today(), estado: 'cerrado' }); await expect(manual(f)).rejects.toThrow(); await expect(c.revertirAsiento(f.t.id, id, today(), 'Synthetic')).rejects.toThrow(); });
     it('annual close fails closed without modifying the ledger pending accounting policy', async () => { const f = await fixture(); const r = await request(f, '/api/contabilidad/cierre-anual', { ano: new Date().getFullYear() }); expect(r.status).toBe(409); expect(await journalCount(f)).toBe(0); });
+    it('QA-002 reconciles supplier balances beyond 50 rows and rejects direct paid status', async () => {
+        const f = await fixture();
+        const [vendor] = await d.db.insert(d.proveedores).values({tenant_id:f.t.id,nombre:'QA supplier'}).returning();
+        const base = {categoria:'otros', descripcion:'QA', monto:100, iva:0, fecha:today()};
+        const draft = await request(f, '/api/gastos', {...base, proveedor_id:vendor.id}, randomUUID());
+        expect(draft.status).toBe(201);
+        const path = '/api/gastos/'+draft.body.id;
+        const balances = async () => (await request(f,'/api/gastos/proveedores/'+vendor.id)).body;
+        const pending = async () => (await request(f,'/api/gastos/cuentas-por-pagar')).body;
+        expect((await balances()).totalPendiente).toBe(0);
+        expect((await request(f,path,{estado:'pagado'},randomUUID(),'PATCH')).status).toBe(422);
+        expect(await journalCount(f)).toBe(0);
+        const approve = async (url:string) => request(f,url,{estado:'aprobado'},randomUUID(),'PATCH');
+        expect((await approve(path)).status).toBe(200);
+        const direct = await request(f,'/api/gastos',base,randomUUID());
+        expect((await approve('/api/gastos/'+direct.body.id)).status).toBe(200);
+        await d.db.insert(d.gastos).values(Array.from({length:51},()=>({
+            tenant_id:f.t.id, proveedor_id:vendor.id, categoria:'otros' as const, descripcion:'QA draft',
+            monto:'1', total:'1', fecha:'2099-01-01',
+        })));
+        expect((await balances()).historial).toHaveLength(50);
+        expect((await balances()).totalPendiente).toBe(100);
+        expect((await pending()).map((g:{id:string})=>g.id)).toEqual([draft.body.id]);
+        const key = randomUUID();
+        for (let i=0;i<2;i++) {
+            expect((await request(f,path+'/pagar',{medio:'banco'},key,'PATCH')).status).toBe(200);
+        }
+        expect(await pending()).toEqual([]);
+        expect((await balances()).totalPendiente).toBe(0);
+        const net = await d.db.execute(sql`SELECT c.codigo,sum(l.debito-l.credito) AS saldo
+            FROM lineas_asiento l JOIN cuentas_contables c ON c.id=l.cuenta_id
+            JOIN asientos_contables a ON a.id=l.asiento_id
+            WHERE a.tenant_id=${f.t.id} AND a.referencia_id=${draft.body.id} GROUP BY c.codigo`);
+        expect(Object.fromEntries(net.map(r=>[String(r.codigo),Number(r.saldo)]))).toEqual({'5195':100,'2205':0,'1110':-100});
+    });
     it('gasto approval and payment commit with their own entries once', async () => { const f = await fixture(); const [provider] = await d.db.insert(d.proveedores).values({ tenant_id: f.t.id, nombre: 'Synthetic supplier' }).returning(); const draft = await request(f, '/api/gastos', { proveedor_id: provider.id, categoria: 'otros', descripcion: 'Synthetic expense', monto: 100, iva: 19, fecha: today() }); expect(draft.status).toBe(201); const approved = await request(f, `/api/gastos/${draft.body.id}`, { estado: 'aprobado' }, randomUUID(), 'PATCH'); expect(approved.status).toBe(200); expect(approved.body.asiento_id).toBeTruthy(); const results = await Promise.all(Array.from({ length: 3 }, () => request(f, `/api/gastos/${draft.body.id}/pagar`, { medio: 'banco' }, undefined, 'PATCH'))); expect(results.every(r => r.status === 200)).toBe(true); expect(await journalCount(f)).toBe(2); });
     it('posted expenses cannot be silently modified', async () => { const f = await fixture(); const [g] = await d.db.insert(d.gastos).values({ tenant_id: f.t.id, categoria: 'otros', descripcion: 'Synthetic', monto: '100', iva: '0', total: '100', fecha: today(), estado: 'aprobado' }).returning(); const id = await c.crearAsientoGasto(f.t.id, g); await d.db.update(d.gastos).set({ asiento_id: id }).where(eq(d.gastos.id, g.id)); expect((await request(f, `/api/gastos/${g.id}`, { monto: 999 }, undefined, 'PATCH')).status).toBe(422); });
     it('receives a lot atomically and never changes valuation source from sale price', async () => { const f = await fixture(); const key = randomUUID(); const body = { bodega_id: f.warehouse.id, items: [{ producto_id: f.product.id, cantidad: 2, precio_costo: 80, nuevo_precio_venta: 500 }], crear_gasto: true }; const r = await request(f, '/api/inventario/recibir-lote', body, key); expect(r.status).toBe(201); await request(f, '/api/inventario/recibir-lote', body, key); const [p] = await d.db.select().from(d.productos).where(eq(d.productos.id, f.product.id)); expect(Number(p.stock_actual)).toBe(102); expect(p.precio_base).toBe('100.00'); expect(p.precio_venta).toBe('500.00'); const [g] = await d.db.select().from(d.gastos).where(eq(d.gastos.id, r.body.gasto_id)); expect(g.estado).toBe('borrador'); });

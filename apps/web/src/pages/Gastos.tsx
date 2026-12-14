@@ -26,6 +26,7 @@ interface Gasto {
   pagado_at: string | null;
   observaciones: string | null;
   proveedor_id: string | null;
+  asiento_id: string | null;
   proveedor_nombre: string | null;
 }
 
@@ -93,7 +94,6 @@ export default function Gastos() {
     iva: "0",
     fecha: hoy(),
     fecha_vencimiento: "",
-    estado: "borrador",
     observaciones: "",
   });
 
@@ -200,12 +200,11 @@ export default function Gastos() {
           iva: Number(form.iva),
           fecha: form.fecha,
           fecha_vencimiento: form.fecha_vencimiento || null,
-          estado: form.estado,
           observaciones: form.observaciones || null,
         }),
       });
       setDialogOpen(false);
-      setForm({ proveedor_id: "", categoria: "otros", descripcion: "", monto: "", iva: "0", fecha: hoy(), fecha_vencimiento: "", estado: "borrador", observaciones: "" });
+      setForm({ proveedor_id: "", categoria: "otros", descripcion: "", monto: "", iva: "0", fecha: hoy(), fecha_vencimiento: "", observaciones: "" });
       cargar();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Error al crear el gasto.");
@@ -217,7 +216,7 @@ export default function Gastos() {
 
   async function pagar(id: string) {
     try {
-      await apiFetch(`/api/gastos/${id}/pagar`, { method: "PATCH" });
+      await apiFetch(`/api/gastos/${id}/pagar`, { method: "PATCH", body: JSON.stringify({ medio: "banco" }) });
       cargar();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Error al marcar como pagado.");
@@ -354,7 +353,7 @@ export default function Gastos() {
             })}
             onAprobar={aprobar}
             onPagar={pagar}
-            isContador={isContador}
+            isContador={isContador} canOperate={canOperateAccounting}
           />
         </>
       )}
@@ -367,7 +366,7 @@ export default function Gastos() {
               <p>No hay cuentas por pagar pendientes.</p>
             </CardContent></Card>
           ) : (
-            <GastosTabla gastos={cuentasPorPagar} onAprobar={aprobar} onPagar={pagar} destacar />
+            <GastosTabla gastos={cuentasPorPagar} onAprobar={aprobar} onPagar={pagar} canOperate={canOperateAccounting} destacar />
           )}
         </div>
       )}
@@ -457,16 +456,7 @@ export default function Gastos() {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label>Estado</Label>
-              <select
-                value={form.estado}
-                onChange={(e) => setForm({ ...form, estado: e.target.value })}
-                className="w-full mt-1 rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-action"
-              >
-                <option value="borrador">Borrador</option>
-                <option value="aprobado">Aprobado</option>
-                <option value="pagado">Pagado</option>
-              </select>
+              <p className="text-sm text-gray-600">Se guardará como borrador. Aprueba el gasto antes de registrar un pago a proveedor.</p>
             </div>
             <div>
               <Label htmlFor="obsgasto">Observaciones</Label>
@@ -483,11 +473,12 @@ export default function Gastos() {
   );
 }
 
-function GastosTabla({ gastos, onAprobar, onPagar, destacar, isContador }: {
+function GastosTabla({ gastos, onAprobar, onPagar, destacar, isContador, canOperate }: {
   gastos: Gasto[];
   onAprobar: (id: string) => void;
   onPagar: (id: string) => void;
   destacar?: boolean;
+  canOperate: boolean;
   isContador?: boolean;
 }) {
   const CATEGORIA_LABEL: Record<string, string> = {
@@ -550,11 +541,11 @@ function GastosTabla({ gastos, onAprobar, onPagar, destacar, isContador }: {
                 <td className="px-4 py-3 text-right font-medium">{cop(g.total)}</td>
                 <td className="px-4 py-3 text-right">
                   <div className="flex justify-end gap-1">
-                    {g.estado === "borrador" && (
+                    {canOperate && g.estado === "borrador" && (
                       <button className="text-xs text-blue-600 hover:underline" onClick={() => onAprobar(g.id)}>Aprobar</button>
                     )}
-                    {g.estado === "aprobado" && (
-                      <button className="text-xs text-green-600 hover:underline font-medium" onClick={() => onPagar(g.id)}>Marcar pagado</button>
+                    {canOperate && g.estado === "aprobado" && g.proveedor_id && g.asiento_id && !g.pagado_at && (
+                      <button className="text-xs text-green-600 hover:underline font-medium" onClick={() => onPagar(g.id)}>Registrar pago por banco</button>
                     )}
                   </div>
                 </td>

@@ -163,9 +163,9 @@ export default function ProveedorDetalle() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Card>
           <CardContent className="pt-4">
-            <p className="text-xs text-gray-500">Total compras registradas</p>
+            <p className="text-xs text-gray-500">Total de gastos registrados</p>
             <p className="text-xl font-semibold text-gray-900">{cop(prov.totalCompras)}</p>
-            <p className="text-xs text-gray-400">{prov.historial.length} registros</p>
+            <p className="text-xs text-gray-400">Incluye borradores de todo el historial</p>
           </CardContent>
         </Card>
         <Card>
@@ -175,7 +175,7 @@ export default function ProveedorDetalle() {
               {cop(prov.totalPendiente)}
             </p>
             <p className="text-xs text-gray-400">
-              {prov.historial.filter((g) => g.estado !== "pagado").length} gastos sin pagar
+              Gastos aprobados con asiento y sin pago registrado
             </p>
           </CardContent>
         </Card>
@@ -232,7 +232,7 @@ export default function ProveedorDetalle() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Clock className="h-4 w-4 text-gray-400" />
-              Historial de compras
+              Historial de compras (hasta 50 registros recientes)
             </CardTitle>
           </CardHeader>
           <CardContent className="p-0">

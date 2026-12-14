@@ -5,11 +5,15 @@ import {financialOperation} from "../services/financial-operation.service.js";
 import { assertOwnedIds, TenantReferenceError } from "../services/tenant-references.service.js";
 import { Router } from "../lib/safe-router.js";
 import { db, gastos, proveedores } from "@workspace/db";
-import { eq, and, desc, isNull, lt, or, ilike } from "drizzle-orm";
+import { eq, and, desc, sql, isNotNull, isNull, lt, or, ilike } from "drizzle-orm";
 import { crearAsientoGasto, crearAsientoPagoProveedor, verificarPeriodoAbierto } from "../services/contabilidad.service.js";
 import { requireContableOperativo } from "../middleware/require-plan-feature.js";
 
 const router = Router();
+const pendingSupplierExpense = and(
+  eq(gastos.estado, "aprobado"), isNull(gastos.pagado_at),
+  isNotNull(gastos.asiento_id), isNotNull(gastos.proveedor_id),
+);
 
 // ── Proveedores ───────────────────────────────────────────────────────────────
 
@@ -62,10 +66,11 @@ router.get("/proveedores/:id", async (req, res) => {
     .orderBy(desc(gastos.fecha))
     .limit(50);
 
-  const totalCompras = historial.reduce((s, g) => s + Number(g.total), 0);
-  const totalPendiente = historial
-    .filter((g) => g.estado !== "pagado")
-    .reduce((s, g) => s + Number(g.total), 0);
+  // The history is paginated, but both totals cover the whole supplier account.
+  const [{ totalCompras, totalPendiente }] = await db.select({
+    totalCompras: sql`coalesce(sum(${gastos.total}), 0)`.mapWith(Number),
+    totalPendiente: sql`coalesce(sum(${gastos.total}) filter (where ${pendingSupplierExpense}), 0)`.mapWith(Number),
+  }).from(gastos).where(and(eq(gastos.proveedor_id, prov.id), eq(gastos.tenant_id, req.tenantId)));
 
   res.json({ ...prov, historial, totalCompras, totalPendiente });
 });
@@ -120,6 +125,7 @@ router.get("/", async (req, res) => {
       fecha: gastos.fecha,
       fecha_vencimiento: gastos.fecha_vencimiento,
       estado: gastos.estado,
+      asiento_id: gastos.asiento_id,
       pagado_at: gastos.pagado_at,
       observaciones: gastos.observaciones,
       proveedor_id: gastos.proveedor_id,
@@ -150,6 +156,7 @@ router.get("/cuentas-por-pagar", async (req, res) => {
       fecha: gastos.fecha,
       fecha_vencimiento: gastos.fecha_vencimiento,
       estado: gastos.estado,
+      asiento_id: gastos.asiento_id,
       pagado_at: gastos.pagado_at,
       observaciones: gastos.observaciones,
       proveedor_id: gastos.proveedor_id,
@@ -160,8 +167,7 @@ router.get("/cuentas-por-pagar", async (req, res) => {
     .where(
       and(
         eq(gastos.tenant_id, req.tenantId),
-        eq(gastos.estado, "aprobado"),
-        isNull(gastos.pagado_at),
+        pendingSupplierExpense,
       ),
     )
     .orderBy(gastos.fecha_vencimiento);
@@ -257,6 +263,9 @@ router.patch("/:id", financialProtocol, requireContableOperativo, async (req, re
 
   const { proveedor_id, categoria, descripcion, monto, iva, fecha, fecha_vencimiento, estado, observaciones } = req.body;
 
+  if (estado !== undefined && estado !== "borrador" && estado !== "aprobado") {
+    throw new Error("El pago requiere la operación de pago a proveedor.");
+  }
   const montoNum = monto !== undefined ? Number(monto) : Number(gasto.monto);
   const ivaNum = iva !== undefined ? Number(iva) : Number(gasto.iva);
 
@@ -309,8 +318,8 @@ router.patch("/:id/pagar", financialProtocol, requireContableOperativo, async (r
     if(!gasto)throw Error("Gasto no encontrado.");
     if(gasto.estado==="pagado")return gasto;
     if(gasto.estado!=="aprobado"||!gasto.asiento_id||!gasto.proveedor_id)throw Error("Primero debe existir una cuenta por pagar causada con proveedor.");
-    const fecha=typeof req.body.fecha==="string"?req.body.fecha.slice(0,10):new Date().toISOString().slice(0,10);
-    await crearAsientoPagoProveedor(req.tenantId,gasto,fecha,req.body.medio==="efectivo"?"efectivo":"banco",tx);
+    const fecha=typeof req.body?.fecha==="string"?req.body.fecha.slice(0,10):new Date().toISOString().slice(0,10);
+    await crearAsientoPagoProveedor(req.tenantId,gasto,fecha,req.body?.medio==="efectivo"?"efectivo":"banco",tx);
     return (await tx.update(gastos).set({estado:"pagado",pagado_at:new Date()}).where(and(eq(gastos.id,gasto.id),eq(gastos.tenant_id,req.tenantId))).returning())[0];
    });res.json(actualizado);
   }catch(err){res.status(422).json({error:publicErrorMessage(err, "No se pudo pagar el gasto.")});}

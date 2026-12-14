@@ -1,5 +1,5 @@
 """Full stack and regressions in a kernel-isolated local synthetic environment."""
-import os,sys,json,subprocess,importlib.util
+import os,sys,json,subprocess,importlib.util,re
 from pathlib import Path
 root=Path.cwd();out=Path(os.environ['INT002_OUTPUT']);out.mkdir(parents=True,exist_ok=True)
 spec=importlib.util.spec_from_file_location('proof',root/'scripts/int002/network-proof.py');module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
@@ -13,6 +13,12 @@ results=[]
 def run(name,args,custom=None):
  with (out/(name+'.log')).open('x') as f:result=subprocess.run(args,cwd=root,env=custom or env,stdout=f,stderr=subprocess.STDOUT)
  results.append({'name':name,'exit_code':result.returncode});(out/'COMMAND-RESULTS.json').write_text(json.dumps(results,indent=2))
+ print(json.dumps({'command':name,'exit_code':result.returncode}),flush=True)
+ if name in ('unit','postgres','contracts'):
+  text=(out/(name+'.log')).read_text()
+  counts=json.loads((out/'test-counts.json').read_text()) if (out/'test-counts.json').exists() else {}
+  counts[name]=[line.strip() for line in text.splitlines() if re.match(r'^\s*(Tests\s|Test Files\s|# (tests|pass|fail|cancelled|skipped|todo)\s)',line)]
+  (out/'test-counts.json').write_text(json.dumps(counts,indent=2))
  if result.returncode:raise RuntimeError(name+'_FAILED')
 version=subprocess.check_output([str(pg/'postgres'),'--version'],text=True)
 if '16.16' not in version:raise RuntimeError('INT002_POSTGRES_16_16_REQUIRED')
@@ -40,4 +46,5 @@ try:
  run('stage-provision-repeat',['node','--import',str(root/'apps/api/node_modules/tsx/dist/loader.mjs'),'scripts/int002/provision-browser.mts'],stage)
  (out/'network-proof-final.json').write_text(json.dumps(module.proof(),indent=2))
 finally:
+ (out/'network-proof-final.json').write_text(json.dumps(module.proof(),indent=2))
  with (out/'pg-stop.log').open('x') as f:subprocess.run([str(pg/'pg_ctl'),'-D',str(work/'pg'),'-m','fast','stop'],stdout=f,stderr=subprocess.STDOUT)

@@ -34,6 +34,7 @@ jobs:
       - name: Verify only synthetic local resources inside kernel namespaces
         env:
           CI: true
+          INT002_NAMESPACE_MODE: sudo
           INT002_OUTPUT: ${{ github.workspace }}/.ci-evidence/run
           INT002_WORK_DIR: /dev/shm/int002-ci-work
           INT002_PRIVATE_DIR: /dev/shm/int002-ci-private
@@ -51,7 +52,7 @@ jobs:
           from pathlib import Path
           root = Path(os.environ['INT002_OUTPUT'])
           # Explicit allowlist: never print runtime env, users, bindings or raw API logs.
-          for name in ('neon-direct-tls.json', 'network-proof.json', 'COMMAND-RESULTS.json', 'browser-runtime.json'):
+          for name in ('neon-direct-tls.json', 'network-proof.json', 'network-proof-final.json', 'COMMAND-RESULTS.json', 'test-counts.json', 'browser-runtime.json'):
               path = root / name
               if path.is_file() and not path.is_symlink():
                   data = path.read_bytes()

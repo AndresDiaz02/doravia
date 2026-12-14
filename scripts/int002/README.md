@@ -47,3 +47,7 @@ La prueba nativa antes/después verifica IPv4 e IPv6 sin rutas, únicamente loop
 Contenedores con --network=none serían una alternativa, pero requerirían preparar imagen y controlar exposición del socket Docker y montajes. El namespace privilegiado de preparación evita esa infraestructura adicional. Esto no resuelve el aislamiento permanente de un futuro hosting.
 
 Las primeras ejecuciones con sudo validaron aislamiento y typechecks; la suite OPS001 reveló dos fixtures que asumían /workspace en cualquier host. Ahora utilizan la raíz real del checkout y el parámetro root ya existente del verificador de persistencia. Se conservan las aserciones de capacidad insuficiente, presupuesto inválido y rechazo de almacenamiento volátil; no cambia código productivo ni se omiten tests.
+
+## Hostname Linux candidato (14/12/2026)
+
+Se permite exclusivamente https://api-staging.doraviasoft.com para la clave api de binding/permiso firmado y VITE_API_URL en modo staging. No es un permiso de emisión, contratación, provisión ni despliegue; los secretos y firmas siguen siendo obligatorios. Los demás hosts de doraviasoft.com y el API productivo Render permanecen bloqueados. No se concede la excepción a ERP/POS/landing. Se rechazan HTTP, puertos no canónicos y hostname con punto final. Configuración sin secretos: profiles/staging/linux.env.example. No se modifican los targets históricos de Render como si ya hubieran migrado.

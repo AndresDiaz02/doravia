@@ -41,12 +41,25 @@ jobs:
           INT002_STORE: ${{ github.workspace }}/.ci-regenerable/store
           INT002_VIRTUAL_STORE: ${{ github.workspace }}/.ci-regenerable/modules
         run: scripts/int002/isolated-run.sh
-      - name: Save only nonsecret verification logs
+      - name: Print only nonsecret verification summaries to free job logs
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: staging-isolated-validation
-          path: ${{ github.workspace }}/.ci-evidence/run
-          if-no-files-found: error
-          retention-days: 1
-          compression-level: 9
+        env:
+          INT002_OUTPUT: ${{ github.workspace }}/.ci-evidence/run
+        run: |
+          python3 - <<'PYLOG'
+          import hashlib, json, os
+          from pathlib import Path
+          root = Path(os.environ['INT002_OUTPUT'])
+          # Explicit allowlist: never print runtime env, users, bindings or raw API logs.
+          for name in ('neon-direct-tls.json', 'network-proof.json', 'COMMAND-RESULTS.json', 'browser-runtime.json'):
+              path = root / name
+              if path.is_file() and not path.is_symlink():
+                  data = path.read_bytes()
+                  print('Verification report:', name, 'SHA256:', hashlib.sha256(data).hexdigest())
+                  if len(data) <= 65536:
+                      print(json.dumps(json.loads(data), ensure_ascii=True, indent=2))
+                  else:
+                      print('Report exceeds safe log size; content omitted.')
+              else:
+                  print('Verification report unavailable:', name)
+          PYLOG

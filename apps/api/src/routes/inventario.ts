@@ -387,6 +387,12 @@ router.post("/recibir-lote", financialProtocol, async (req, res) => {
     });
     return res.status(201).json(result);
   } catch (err) {
+    if (err instanceof Error && err.message === "VALUATION_OPENING_REQUIRED") {
+      return res.status(409).json({ code: err.message, error: "Antes de recibir el lote, completa la apertura de valoración del inventario con el responsable contable." });
+    }
+    if (err instanceof Error && err.message === "ACCOUNTING_POLICY_REVIEW_REQUIRED") {
+      return res.status(409).json({ code: err.message, error: "La política de valoración requiere revisión contable antes de recibir el lote." });
+    }
     console.error("Error en POST /inventario/recibir-lote:", err);
     return res.status(500).json({ error: "Error interno del servidor." });
   }

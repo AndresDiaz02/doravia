@@ -52,6 +52,7 @@ export default function Onboarding() {
   });
   const [producto, setProducto] = useState<ProductoForm>({ nombre: "", codigo: "", tipo: "producto", precio_base: "", iva_pct: "19" });
 
+  const [empresaGuardada, setEmpresaGuardada] = useState(false);
   const [dianGuardado, setDianGuardado] = useState(false);
   const [productoGuardado, setProductoGuardado] = useState(false);
 
@@ -73,6 +74,7 @@ export default function Onboarding() {
           correo: empresa.correo || null,
         }),
       });
+      setEmpresaGuardada(true);
       avanzar();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Error al guardar.");
@@ -134,11 +136,14 @@ export default function Onboarding() {
   }
 
   async function completar() {
+    setError(null);
     setGuardando(true);
     try {
       await apiFetch("/api/empresa/onboarding", { method: "PATCH" });
       // Reload completo para que AuthProvider re-fetch /me con onboarding_completado=true
       window.location.replace("/dashboard");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "No se pudo finalizar la configuración. Intenta de nuevo.");
     } finally {
       setGuardando(false);
     }
@@ -194,7 +199,7 @@ export default function Onboarding() {
 
         <div className="p-6 sm:p-8">
           {error && (
-            <div className="mb-4 rounded-lg bg-red-50 border border-red-100 px-4 py-3 text-sm text-red-700">
+            <div role="alert" className="mb-4 rounded-lg bg-red-50 border border-red-100 px-4 py-3 text-sm text-red-700">
               {error}
             </div>
           )}
@@ -255,7 +260,7 @@ export default function Onboarding() {
               </Field>
 
               <div className="flex gap-3 pt-2">
-                <button onClick={avanzar} className={btnSecondary}>
+                <button disabled={guardando} onClick={avanzar} className={btnSecondary}>
                   Completar después
                 </button>
                 <button onClick={() => void guardarEmpresa()} disabled={guardando} className={btnPrimary}>
@@ -343,7 +348,7 @@ export default function Onboarding() {
               </div>
 
               <div className="flex gap-3 pt-2">
-                <button onClick={avanzar} className={btnSecondary}>
+                <button disabled={guardando} onClick={avanzar} className={btnSecondary}>
                   Configurar después
                 </button>
                 <button
@@ -430,7 +435,7 @@ export default function Onboarding() {
               </div>
 
               <div className="flex gap-3 pt-2">
-                <button onClick={avanzar} className={btnSecondary}>
+                <button disabled={guardando} onClick={avanzar} className={btnSecondary}>
                   Agregar después
                 </button>
                 <button onClick={() => void guardarProducto()} disabled={guardando} className={btnPrimary}>
@@ -450,15 +455,15 @@ export default function Onboarding() {
               </div>
 
               <div>
-                <h2 className="text-2xl font-bold text-gray-900">¡Todo listo!</h2>
+                <h2 className="text-2xl font-bold text-gray-900">Resumen de configuración</h2>
                 <p className="text-sm text-gray-400 mt-2">
-                  Tu cuenta está configurada. Empecemos a facturar.
+                  Revisa los datos guardados. La emisión electrónica requiere habilitación fiscal.
                 </p>
               </div>
 
               <div className="rounded-xl border border-gray-100 divide-y divide-gray-50 text-left">
                 <CheckItem label="Empresa registrada" ok />
-                <CheckItem label="Datos de contacto" ok={!!(empresa.direccion || empresa.ciudad)} sublabel={empresa.ciudad || "Pendiente"} />
+                <CheckItem label="Datos de contacto" ok={empresaGuardada && Object.values(empresa).some(Boolean)} sublabel={empresaGuardada && Object.values(empresa).some(Boolean) ? empresa.ciudad || "Guardados" : "Pendiente"} />
                 <CheckItem label="Resolución DIAN" ok={dianGuardado} sublabel={dianGuardado ? "Configurada" : "Pendiente — puedes hacerlo en Configuración"} />
                 <CheckItem label="Primer producto" ok={productoGuardado} sublabel={productoGuardado ? producto.nombre : "Pendiente — puedes agregarlo en Productos"} />
               </div>

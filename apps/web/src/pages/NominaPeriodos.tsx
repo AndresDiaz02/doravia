@@ -34,12 +34,37 @@ export default function NominaPeriodos() {
   const [loading, setLoading] = useState(true);
   const [nominaActiva, setNominaActiva] = useState(true);
 
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
+    let active = true;
     apiFetch<Periodo[]>("/api/nomina/periodos")
-      .then((rows) => { setPeriodos(rows); setNominaActiva(true); })
-      .catch((err) => { if (err instanceof ApiError && err.status === 403) setNominaActiva(false); })
-      .finally(() => setLoading(false));
-  }, []);
+      .then((rows) => {
+        if (!Array.isArray(rows)) throw new Error("Respuesta de períodos inválida");
+        if (active) setPeriodos(rows);
+      })
+      .catch((err) => {
+        if (!active) return;
+        if (err instanceof ApiError && err.status === 403) setNominaActiva(false);
+        else setLoadFailed(true);
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [attempt]);
+
+  if (loadFailed) {
+    return (
+      <div className="p-6 space-y-3">
+        <p role="alert">No se pudieron cargar los períodos de nómina.</p>
+        <Button onClick={() => {
+          setLoading(true);
+          setLoadFailed(false);
+          setAttempt(value => value + 1);
+        }}>Reintentar</Button>
+      </div>
+    );
+  }
 
   if (loading) return <p className="p-8 text-gray-500">Cargando períodos…</p>;
 

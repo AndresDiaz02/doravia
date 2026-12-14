@@ -38,6 +38,13 @@ export async function loadSyntheticStaging(db:Sql,options:{url:string;directory:
    const[p]=await tx`INSERT INTO productos(tenant_id,codigo,nombre,tipo,precio_base,precio_venta,iva_pct,stock_actual) VALUES(${id},'SYN-SERV','Servicio sintético','servicio',1000,1000,0,0) RETURNING id`;
    const b=['nova','nomina'].includes(kind)?null:(await tx`INSERT INTO bodegas(tenant_id,nombre) VALUES(${id},'Bodega sintética') RETURNING id`)[0];
    if(kind==='satelite')await tx`INSERT INTO cajas_pos(tenant_id,nombre) VALUES(${id},'Caja sintética')`;
+   // Only the synthetic payroll tenant has both an active subscription and its allocation.
+   if (kind === 'nomina') {
+    await tx`INSERT INTO pool_documentos_nomina_tenant
+      (tenant_id, plan_slug, documentos_incluidos, fecha_renovacion, limite_acumulacion)
+      SELECT ${id}, slug, document_limit, (current_date + interval '1 month')::date, 2 * document_limit
+      FROM plans WHERE id = ${plan.id}`;
+   }
    if(kind==='nomina')await tx`INSERT INTO empleados(tenant_id,cedula,nombres,apellidos,fecha_ingreso,salario_base,tipo_contrato) VALUES(${id},'FICTICIO-NOM','Empleado','Sintético',current_date,1000000,'indefinido')`;
    tenants.push({kind,id,user_id:uid,email,product,client_id:c.id,product_id:p.id,bodega_id:b?.id??null});
   }

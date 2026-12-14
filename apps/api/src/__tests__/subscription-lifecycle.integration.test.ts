@@ -54,6 +54,14 @@ describe("SUB001 synthetic PostgreSQL lifecycle and isolation", () => {
         app.get("/api/pos/guarded", requireProductoActivo("pos", "pos"), (_req, res) => res.json({ ok: true }));
         app.get("/api/nomina/guarded", requireNominaActivo, (_req, res) => res.json({ ok: true }));
         app.all(["/api/pos/probe", "/api/nomina/probe", "/api/clientes/probe", "/api/soporte/probe", "/api/exportar/clientes"], (req, res) => res.json({ tenant_id: req.tenantId, role: req.userRole }));
+        const { requirePlanFeature } = await import("../middleware/require-plan-feature.js");
+        app.use("/api/pos", requireProductoActivo("pos", "pos"), (await import("../routes/pos.js")).default);
+        app.use("/api/empresa", (await import("../routes/empresa.js")).default);
+        app.use("/api/clientes", (await import("../routes/clientes.js")).default);
+        app.use("/api/productos", (await import("../routes/productos.js")).default);
+        app.use("/api/bodegas", requirePlanFeature("inventario"), (await import("../routes/bodegas.js")).default);
+        app.use("/api/inventario", requirePlanFeature("inventario"), (await import("../routes/inventario.js")).default);
+        app.use("/api/cotizaciones", requirePlanFeature("cotizaciones"), (await import("../routes/cotizaciones.js")).default);
         app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => res.status(500).json({ error: String(err) }));
         server = await new Promise<Server>(resolve => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
         base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -378,6 +386,133 @@ describe("SUB001 synthetic PostgreSQL lifecycle and isolation", () => {
         expect(after.mrr - before.mrr).toBe(100);
         expect(after.cash_received_month - before.cash_received_month).toBe(1200);
         expect(after.cash_applied_month - before.cash_applied_month).toBe(1200);
+    });
+    it("QA-002 signup, setup, purchase, stock, quotation and tenant boundaries", async () => {
+        const f = await fixture({ features: { inventario: true, cotizaciones: true } });
+        const signup = { plan_slug: f.p.slug, tenant_nombre: "QA local", nit: randomUUID().slice(0, 18),
+            usuario_nombre: "QA", email: randomUUID()+"@example.invalid", password: "SyntheticOnlyTest1!" };
+        const post = (path: string, body: unknown, token = "", key = randomUUID()) =>
+            get("/api/"+path, token, { method: "POST", body: JSON.stringify(body), headers: { "Idempotency-Key": key } });
+        expect((await post("auth/register-trial", { ...signup, plan_slug: "semilla" })).status).toBe(409);
+        const created = await post("auth/register-trial", signup);
+        expect(created.status).toBe(201);
+        const token = created.body.accessToken;
+        const id = created.body.tenant.id;
+        expect(created.body.tenant.onboarding_completado).toBe(false);
+        const patch = (path: string, body: unknown) => get("/api/empresa"+path, token, {method:"PATCH", body:JSON.stringify(body)});
+        expect((await patch("", { ciudad:"Bogotá" })).status).toBe(200);
+        expect((await patch("/onboarding", {})).status).toBe(200);
+        const [tenant] = await d.db.select().from(d.tenants).where(eq(d.tenants.id,id));
+        expect(tenant).toMatchObject({ ciudad:"Bogotá", onboarding_completado:true });
+        const create = async (path: string, body: unknown, key = randomUUID()) => {
+            const r = await post(path, body, token, key);
+            expect(r.status, path+" "+(r.body.code ?? r.body.error ?? "")).toBe(201);
+            return r.body;
+        };
+        const customer = await create("clientes", { tipo_persona:"natural", tipo_documento:"CC", numero_documento:"12345", nombre:"Comprador QA" });
+        const product = await create("productos", { codigo:"QA1", nombre:"Artículo QA", tipo:"producto", precio_base:500, iva_pct:19 });
+        const warehouse = await create("bodegas", { nombre:"Central" });
+        const lot = { bodega_id:warehouse.id, items:[{ producto_id:product.id, cantidad:10, precio_costo:300 }], crear_gasto:false };
+        const blocked = await post("inventario/recibir-lote",lot,token);
+        expect(blocked.status).toBe(409);
+        expect(blocked.body.code).toBe("VALUATION_OPENING_REQUIRED");
+        // Mirror FIN002's candidate setup only in the ephemeral test database.
+        const accounts: string[] = [];
+        for (const [codigo,tipo,naturaleza] of [
+            ["1435","activo","debito"], ["6135","costo","debito"],
+            ["2205","pasivo","credito"], ["5195","gasto","debito"],
+            ["1105","activo","debito"], ["1305","activo","debito"], ["4135","ingreso","credito"],
+            ["2408","pasivo","credito"], ["2410","pasivo","credito"], ["1110","activo","debito"],
+        ] as const) {
+            const [account] = await d.db.insert(d.cuentas_contables).values({
+                tenant_id:id, codigo, nombre:codigo, tipo, naturaleza, nivel:4,
+            }).returning();
+            accounts.push(account.id);
+        }
+        await d.db.execute(sql`INSERT INTO fin002_policies
+            (tenant_id,stock_account_id,cogs_account_id,purchase_account_id,adjustment_account_id)
+            VALUES(${id},${accounts[0]},${accounts[1]},${accounts[2]},${accounts[3]})`);
+        vi.stubEnv("FIN002_ALLOW_SYNTHETIC_POLICY","true");
+        try {
+            await create("inventario/valoracion/apertura", { product_id:product.id, warehouse_id:warehouse.id,
+                quantity:"0", value_cop:"0", date:now().toISOString().slice(0,10), evidence:"Synthetic zero opening for QA-002" });
+            const key = randomUUID();
+            const receipt = await create("inventario/recibir-lote",lot,key);
+            expect(receipt.id).toBeTruthy();
+            expect((await post("inventario/recibir-lote",lot,token,key)).body.id).toBe(receipt.id);
+        } finally {
+            vi.unstubAllEnvs();
+        }
+        const line = { producto_id:product.id, descripcion:"QA", cantidad:2, precio_unitario:500, iva_pct:19 };
+        const quote = { cliente_id:customer.id, items:[line] };
+        const [other] = await d.db.insert(d.productos).values({tenant_id:f.t.id,codigo:"QA2",nombre:"Otro",precio_base:"500"}).returning();
+        const foreign = await post("cotizaciones", { ...quote, items:[{ ...line, producto_id:other.id }] },token);
+        expect(foreign.status).toBe(404);
+        // Force a storage failure after header insertion, independently of request validation.
+        await d.db.execute(sql`ALTER TABLE items_cotizacion ADD CONSTRAINT qa002_line_failure
+            CHECK (descripcion <> 'QA002_FAIL_LINE') NOT VALID`);
+        try {
+            const failed = await post("cotizaciones", { ...quote, items:[{...line,descripcion:"QA002_FAIL_LINE"}] },token);
+            expect(failed.status).toBe(500);
+            expect(await d.db.select().from(d.cotizaciones).where(eq(d.cotizaciones.tenant_id,id))).toHaveLength(0);
+        } finally {
+            await d.db.execute(sql`ALTER TABLE items_cotizacion DROP CONSTRAINT qa002_line_failure`);
+        }
+        const saved = await create("cotizaciones",quote);
+        expect(saved.consecutivo).toBe(1);
+        expect(Number(saved.total)).toBe(1190);
+        const detail = await get("/api/cotizaciones/"+saved.id,token);
+        expect(detail.body.items[0].producto_id).toBe(product.id);
+        await subscription(f);
+        expect((await get("/api/cotizaciones/"+saved.id,f.token)).status).toBe(404);
+        expect((await get("/api/nomina/guarded",token)).status).toBe(403);
+        const [stock] = await d.db.select().from(d.productos).where(eq(d.productos.id,product.id));
+        expect(Number(stock.stock_actual)).toBe(10);
+        expect((await get("/api/pos/guarded",token)).status).toBe(403);
+        const pos = await fixture({ product:"pos", features:{pos:true} });
+        await d.db.insert(d.product_subscriptions).values({ tenant_id:id, product:"pos", plan_id:pos.p.id, ends_at:later(30) });
+        const [cash] = await d.db.insert(d.cajas_pos).values({tenant_id:id,nombre:"Principal"}).returning();
+        const shift = await create("pos/turnos",{ caja_id:cash.id, bodega_id:warehouse.id, monto_inicial:0 });
+        vi.stubEnv("FIN002_ALLOW_SYNTHETIC_POLICY","true");
+        try {
+            const sale = await create("pos/ventas", { turno_id:shift.id, caja_id:cash.id, cliente_id:customer.id,
+                metodo_pago:"efectivo", items:[{ producto_id:product.id, cantidad:2 }] });
+            expect(Number(sale.total)).toBe(Number(saved.total));
+            const credit = await create("pos/fiados",{ caja_id:cash.id, bodega_id:warehouse.id,
+                nombre_cliente:customer.nombre, cliente_id:customer.id, items:[{...line,cantidad:1,iva_pct:0}] });
+            const payment = "pos/fiados/"+credit.id+"/abonos";
+            const firstKey = randomUUID();
+            const partial = await create(payment,{ monto:200, metodo_pago:"efectivo" },firstKey);
+            const retry = await post(payment,{ monto:200, metodo_pago:"efectivo" },token,firstKey);
+            expect(retry.body.abono.id).toBe(partial.abono.id);
+            await create(payment,{ monto:300, metodo_pago:"efectivo" });
+            const [loan] = await d.db.select().from(d.fiados).where(eq(d.fiados.id,credit.id));
+            expect(loan.estado).toBe("pagado");
+            expect(Number(loan.monto_pagado)).toBe(500);
+            const [remaining] = await d.db.select().from(d.productos).where(eq(d.productos.id,product.id));
+            expect(Number(remaining.stock_actual)).toBe(7);
+            const close = await get("/api/pos/turnos/"+shift.id+"/cerrar",token,{
+                method:"PATCH", body:JSON.stringify({monto_final_declarado:1690}),
+            });
+            expect(close.status).toBe(200);
+            expect(close.body.estado).toBe("cerrado");
+            const [book] = await d.db.execute(sql`SELECT quantity, value_minor FROM fin002_stock
+                WHERE tenant_id=${id} AND product_id=${product.id} AND warehouse_id=${warehouse.id}`);
+            expect(Number(book.quantity)).toBe(7);
+            expect(Number(book.value_minor)).toBe(210000);
+            const balances = await d.db.execute(sql`
+                SELECT c.codigo, sum(l.debito - l.credito) AS net
+                FROM lineas_asiento l JOIN asientos_contables a ON a.id=l.asiento_id
+                JOIN cuentas_contables c ON c.id=l.cuenta_id
+                WHERE a.tenant_id=${id} GROUP BY c.codigo`);
+            const ledger = Object.fromEntries(balances.map(row => [String(row.codigo), Number(row.net)]));
+            expect(ledger).toMatchObject({
+                "1105": Number(close.body.monto_final_declarado), "1305": 0,
+                "1435": 2100, "6135": 900, "2205": -3000,
+            });
+        } finally {
+            vi.unstubAllEnvs();
+        }
     });
     it("public trial onboarding creates v2; legitimate login and refresh retain recovery access", async () => {
         const f = await fixture();

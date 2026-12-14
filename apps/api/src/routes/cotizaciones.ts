@@ -1,7 +1,7 @@
 import {publicErrorMessage} from '../lib/safe-router.js';
 import { Router } from "../lib/safe-router.js";
-import { db, cotizaciones, items_cotizacion, clientes, facturas, pagos_cotizacion } from "@workspace/db";
-import { eq, and, desc } from "drizzle-orm";
+import { db, productos, cotizaciones, items_cotizacion, clientes, facturas, pagos_cotizacion } from "@workspace/db";
+import { eq, and, desc, inArray } from "drizzle-orm";
 import { crearFactura } from "../services/factura.service.js";
 import { requirePlanFeature, requireRole } from "../middleware/require-plan-feature.js";
 import { PlanLimitError } from "@workspace/shared";
@@ -84,9 +84,18 @@ router.post("/", async (req, res) => {
 
   if (!cliente) return res.status(404).json({ error: "Cliente no encontrado." });
 
-  // Autonumeración con bloqueo para evitar duplicados en inserciones concurrentes
-  const consecutivo = await siguienteConsecutivo("cotizaciones", "consecutivo", req.tenantId);
-  const numero = `COT-${String(consecutivo).padStart(4, "0")}`;
+  const productIds = new Set<string>();
+  for (const item of items) {
+    if (typeof item?.descripcion !== "string" || item.descripcion.length > 500) {
+      return res.status(400).json({ error: "Descripción inválida. Usa hasta 500 caracteres." });
+    }
+    if (item.producto_id == null) continue;
+    if (typeof item.producto_id !== "string" ||
+        !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(item.producto_id)) {
+      return res.status(400).json({ error: "Identificador de producto inválido." });
+    }
+    productIds.add(item.producto_id.toLowerCase());
+  }
 
   const itemsCalc = items.map((i: {
     producto_id?: string; descripcion: string; cantidad: number;
@@ -97,45 +106,60 @@ router.post("/", async (req, res) => {
   const iva_total = Number(itemsCalc.reduce((s: number, i: { iva_valor: number }) => s + i.iva_valor, 0).toFixed(2));
   const total = Number((subtotal + iva_total).toFixed(2));
 
-  const [cot] = await db
-    .insert(cotizaciones)
-    .values({
-      tenant_id: req.tenantId,
-      cliente_id,
-      numero,
-      consecutivo,
-      estado: "borrador",
-      fecha_emision: new Date(),
-      fecha_vencimiento: fecha_vencimiento ? new Date(fecha_vencimiento) : null,
-      subtotal: String(subtotal),
-      descuento_total: "0",
-      iva_total: String(iva_total),
-      total: String(total),
-      observaciones: observaciones ?? null,
-      descripcion_plan: descripcion_plan ?? null,
-      condiciones_pago: condiciones_pago ?? null,
-      metodo_pago: metodo_pago ?? null,
-    })
-    .returning();
+  const cot = await db.transaction(async (tx) => {
+    if (productIds.size) {
+      const owned = await tx.select({ id: productos.id }).from(productos)
+        .where(and(eq(productos.tenant_id, req.tenantId), inArray(productos.id, [...productIds])))
+        .for("share");
+      if (owned.length !== productIds.size) return null;
+    }
+    // Autonumeración con bloqueo para evitar duplicados en inserciones concurrentes
+    const consecutivo = await siguienteConsecutivo("cotizaciones", "consecutivo", req.tenantId, tx);
+    const numero = `COT-${String(consecutivo).padStart(4, "0")}`;
 
-  await db.insert(items_cotizacion).values(
-    itemsCalc.map((i: {
-      producto_id?: string; descripcion: string; cantidad: number; precio_unitario: number;
-      descuento_pct?: number; iva_pct?: number; subtotal: number; iva_valor: number; total: number;
-    }) => ({
-      cotizacion_id: cot.id,
-      producto_id: i.producto_id ?? null,
-      descripcion: i.descripcion,
-      cantidad: String(i.cantidad),
-      precio_unitario: String(i.precio_unitario),
-      descuento_pct: String(i.descuento_pct ?? 0),
-      iva_pct: String(i.iva_pct ?? 19),
-      subtotal: String(i.subtotal),
-      iva_valor: String(i.iva_valor),
-      total: String(i.total),
-    })),
-  );
+    const [cot] = await tx
+      .insert(cotizaciones)
+      .values({
+        tenant_id: req.tenantId,
+        cliente_id,
+        numero,
+        consecutivo,
+        estado: "borrador",
+        fecha_emision: new Date(),
+        fecha_vencimiento: fecha_vencimiento ? new Date(fecha_vencimiento) : null,
+        subtotal: String(subtotal),
+        descuento_total: "0",
+        iva_total: String(iva_total),
+        total: String(total),
+        observaciones: observaciones ?? null,
+        descripcion_plan: descripcion_plan ?? null,
+        condiciones_pago: condiciones_pago ?? null,
+        metodo_pago: metodo_pago ?? null,
+      })
+      .returning();
 
+    await tx.insert(items_cotizacion).values(
+      itemsCalc.map((i: {
+        producto_id?: string; descripcion: string; cantidad: number; precio_unitario: number;
+        descuento_pct?: number; iva_pct?: number; subtotal: number; iva_valor: number; total: number;
+      }) => ({
+        cotizacion_id: cot.id,
+        producto_id: i.producto_id ?? null,
+        descripcion: i.descripcion,
+        cantidad: String(i.cantidad),
+        precio_unitario: String(i.precio_unitario),
+        descuento_pct: String(i.descuento_pct ?? 0),
+        iva_pct: String(i.iva_pct ?? 19),
+        subtotal: String(i.subtotal),
+        iva_valor: String(i.iva_valor),
+        total: String(i.total),
+      })),
+    );
+
+    return cot;
+  });
+
+  if (!cot) return res.status(404).json({ error: "Producto no encontrado." });
   res.status(201).json(cot);
 });
 

@@ -15,11 +15,19 @@ def run(name,args,custom=None):
  results.append({'name':name,'exit_code':result.returncode});(out/'COMMAND-RESULTS.json').write_text(json.dumps(results,indent=2))
  print(json.dumps({'command':name,'exit_code':result.returncode}),flush=True)
  if name in ('unit','postgres','contracts'):
-  text=(out/(name+'.log')).read_text()
+  text=re.sub(r'\x1b\[[0-9;]*m','',(out/(name+'.log')).read_text())
   counts=json.loads((out/'test-counts.json').read_text()) if (out/'test-counts.json').exists() else {}
   counts[name]=[line.strip() for line in text.splitlines() if re.match(r'^\s*(Tests\s|Test Files\s|# (tests|pass|fail|cancelled|skipped|todo)\s)',line)]
   (out/'test-counts.json').write_text(json.dumps(counts,indent=2))
- if result.returncode:raise RuntimeError(name+'_FAILED')
+ if result.returncode:
+  # Only synthetic subprocess diagnostics; redact credentials/identifiers before logs.
+  text=re.sub(r'\x1b\[[0-9;]*m','',(out/(name+'.log')).read_text())
+  text=re.sub(r'(?i)(postgres(?:ql)?://)[^\s]+',r'\1[REDACTED]',text)
+  text=re.sub(r'[A-Za-z0-9_.+-]+@[A-Za-z0-9.-]+','[EMAIL_REDACTED]',text)
+  text=re.sub(r'(?i)((?:token|password|secret|api_key|authorization)[\s\"\x27:=]+)[^\s,}]+',r'\1[REDACTED]',text)
+  print('Synthetic subprocess diagnostic (last 60 lines, bounded):',flush=True)
+  print('\n'.join(text.splitlines()[-60:])[-12000:],flush=True)
+  raise RuntimeError(name+'_FAILED')
 version=subprocess.check_output([str(pg/'postgres'),'--version'],text=True)
 if '16.16' not in version:raise RuntimeError('INT002_POSTGRES_16_16_REQUIRED')
 password=work/'password';password.write_text('int002_synthetic_only\n');password.chmod(0o600)

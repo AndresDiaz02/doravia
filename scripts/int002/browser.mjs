@@ -4,7 +4,7 @@ const root=process.cwd(),out=process.env.INT002_OUTPUT??'/workspace/int-002-evid
 const results={synthetic:true,API_intercepted:false,external_requests_blocked:0,checks:[],screenshots:[]};function check(name,ok){results.checks.push({name,passed:!!ok});if(!ok)throw Error(name);}
 const apiLog=fs.openSync(out+'/stage-api-final.log','a');const child=spawn(process.execPath,['--import',root+'/apps/api/node_modules/tsx/dist/loader.mjs',root+'/apps/api/src/cli/staging-start.ts'],{cwd:root+'/apps/api',env:{...env,PATH:process.env.PATH,PORT:'8997'},stdio:['ignore',apiLog,apiLog]});children.push(child);
 function serve(port,dir){const s=http.createServer((req,res)=>{const pathname=decodeURIComponent(new URL(req.url,'http://localhost').pathname);let p=path.resolve(dir,'.'+pathname);if(!p.startsWith(dir+'/')&&p!==dir){res.writeHead(403);return res.end();}if(!fs.existsSync(p)||fs.statSync(p).isDirectory())p=dir+'/index.html';res.setHeader('Content-Type',p.endsWith('.js')?'text/javascript':p.endsWith('.css')?'text/css':p.endsWith('.svg')?'image/svg+xml':p.endsWith('.png')?'image/png':'text/html');fs.createReadStream(p).pipe(res)});s.listen(port,'127.0.0.1');servers.push(s);}
-try{for(let i=0;i<100;i++){try{if((await fetch('http://127.0.0.1:8997/health')).ok)break}catch{}await new Promise(r=>setTimeout(r,100));}
+try{for(let i=0;i<600;i++){try{if((await fetch('http://127.0.0.1:8997/health')).ok)break}catch{}await new Promise(r=>setTimeout(r,100));}
 let r=await fetch('http://127.0.0.1:8997/api/runtime/status',{headers:{Origin:env.APP_URL}});const status=await r.json();check('boot_NODE_ENV_production_with_verified_staging',r.ok&&status.simulated&&status.fiscal_authorized===false&&status.workers.length===0);check('explicit_CORS',r.headers.get('access-control-allow-origin')===env.APP_URL);r=await fetch('http://127.0.0.1:8997/api/runtime/status',{headers:{Origin:'https://app.doraviasoft.com'}});check('production_origin_rejected',!r.ok&&!r.headers.get('access-control-allow-origin'));
 for(const route of ['/api/pagos/checkout','/api/pagos/webhook','/api/auth/register','/api/propuestas']){r=await fetch('http://127.0.0.1:8997'+route,{method:'POST',headers:{'content-type':'application/json'},body:'{}'});check('blocked_'+route,r.status===503)}
 for(const kind of ['orbita','satelite','contador']){const u=users.users.find(x=>x.kind===kind);r=await fetch('http://127.0.0.1:8997/api/auth/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:u.email,password:users.password})});const body=await r.json();if(kind==='orbita'&&body.accessToken){const other=users.users.find(x=>x.kind==='satelite');const own=await fetch('http://127.0.0.1:8997/api/clientes/'+u.client_id,{headers:{Authorization:'Bearer '+body.accessToken}});check('own_client_access',own.ok);const crossed=await fetch('http://127.0.0.1:8997/api/clientes/'+other.client_id,{headers:{Authorization:'Bearer '+body.accessToken}});check('cross_tenant_client_denied',[403,404].includes(crossed.status));}
@@ -36,6 +36,7 @@ if (app !== 'pos') {
   const marker = enabled ? page.locator('h1').filter({hasText:'Períodos de nómina'})
                          : page.getByText('Tu empresa no tiene nómina electrónica activa.', {exact:true});
   await marker.waitFor();
+  if (!enabled) check(app+'_'+width+'_payroll_actions_hidden', (await page.getByRole('button',{name:'Calcular borrador sintético'}).count())===0);
   await checkViewport(app+'_payroll');
   if (enabled) {
     // Optional QA-002 fault injection stays separate from the unmodified API run.
@@ -48,6 +49,7 @@ if (app !== 'pos') {
       check('payroll_failure_blocks_creation', !(await page.locator('a[href="/nomina/periodos/nuevo"]').count()));
       await page.getByRole('button',{name:'Reintentar',exact:true}).click();
       await marker.waitFor();
+  if (!enabled) check(app+'_'+width+'_payroll_actions_hidden', (await page.getByRole('button',{name:'Calcular borrador sintético'}).count())===0);
       check('payroll_retry_recovers', true);
     }
     await context.close();

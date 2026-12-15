@@ -1,3 +1,4 @@
+import {GoodsPayables} from "../components/Merchandise";
 import {RemoteRecordSelect} from '../components/RemoteRecordSelect';
 import {startFinancialIntent} from "../lib/api";
 ﻿import { useEffect, useRef, useState } from "react";
@@ -274,7 +275,7 @@ export default function Gastos() {
             <p className="text-sm font-medium text-amber-800">
               Tienes {cuentasPorPagar.length} cuenta{cuentasPorPagar.length > 1 ? "s" : ""} por pagar
             </p>
-            <p className="text-sm text-amber-700 mt-0.5">Total pendiente: <strong>{cop(totalCuentasPorPagar)}</strong></p>
+            <p className="text-sm text-amber-700 mt-0.5">Total pendiente de gastos: <strong>{cop(totalCuentasPorPagar)}</strong></p>
           </div>
           <button className="ml-auto text-xs text-amber-700 underline shrink-0" onClick={() => setTab("cuentas_por_pagar")}>Ver cuentas por pagar</button>
         </div>
@@ -290,7 +291,7 @@ export default function Gastos() {
               tab === t ? "border-green-600 text-green-700" : "border-transparent text-gray-500 hover:text-gray-700"
             }`}
           >
-            {t === "gastos" ? "Todos los gastos" : `Cuentas por pagar (${cuentasPorPagar.length})`}
+            {t === "gastos" ? "Todos los gastos" : `Cuentas por pagar · ${cuentasPorPagar.length} gastos`}
           </button>
         ))}
       </div>
@@ -358,12 +359,13 @@ export default function Gastos() {
         </>
       )}
 
+      {tab === "cuentas_por_pagar" && canOperateAccounting && <GoodsPayables/>}
       {tab === "cuentas_por_pagar" && (
         <div>
           {cuentasPorPagar.length === 0 ? (
             <Card><CardContent className="py-16 flex flex-col items-center gap-2 text-gray-500">
               <Receipt className="w-12 h-12 text-gray-300" />
-              <p>No hay cuentas por pagar pendientes.</p>
+              <p>No hay gastos pendientes de pago.</p>
             </CardContent></Card>
           ) : (
             <GastosTabla gastos={cuentasPorPagar} onAprobar={aprobar} onPagar={pagar} canOperate={canOperateAccounting} destacar />

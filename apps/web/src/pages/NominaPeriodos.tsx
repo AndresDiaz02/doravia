@@ -72,7 +72,6 @@ export default function NominaPeriodos() {
     return (
       <div className="p-6 max-w-4xl mx-auto">
         <NominaBanner />
-      <PayrollIntegrityPanel />
         <Card>
           <CardContent className="py-16 flex flex-col items-center gap-3 text-center">
             <Calendar className="w-12 h-12 text-gray-300" />

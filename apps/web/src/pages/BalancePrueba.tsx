@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+﻿import { Fragment, useEffect, useState } from "react";
 import { apiFetch } from "../lib/api";
 import { Download, Scale } from "lucide-react";
 import { Button } from "../components/ui/button";
@@ -9,17 +9,17 @@ interface Cuenta {
   nombre: string;
   tipo: string;
   naturaleza: string;
-  debitos: number;
-  creditos: number;
-  saldo_debito: number;
-  saldo_credito: number;
+  debitos: string;
+  creditos: string;
+  saldo_debito: string;
+  saldo_credito: string;
 }
 
 interface BPResponse {
   desde: string;
   hasta: string;
   cuentas: Cuenta[];
-  totales: { debitos: number; creditos: number; saldo_debito: number; saldo_credito: number };
+  totales: { debitos: string; creditos: string; saldo_debito: string; saldo_credito: string };
 }
 
 const TIPO_LABEL: Record<string, string> = {
@@ -27,11 +27,22 @@ const TIPO_LABEL: Record<string, string> = {
   pasivo: "Pasivo",
   patrimonio: "Patrimonio",
   ingreso: "Ingreso",
-  egreso: "Gasto",
+  egreso: "Egreso",
+  gasto: "Gasto",
+  costo: "Costo",
 };
 
-const cop = (n: number) =>
-  n === 0 ? "—" : `$${Math.abs(n).toLocaleString("es-CO", { minimumFractionDigits: 0 })}`;
+// The reporting API returns exact decimal strings, including totals.
+function minor(value:string) {
+  const [whole,fraction=""]=value.split(".");
+  return BigInt(whole+fraction.padEnd(2,"0"));
+}
+function cop(value:string|bigint) {
+  const cents=typeof value==="bigint"?value:minor(value);
+  if(cents===0n)return "—";
+  const n=cents<0n?-cents:cents;
+  return "$"+(n/100n).toLocaleString("es-CO")+","+String(n%100n).padStart(2,"0");
+}
 
 export default function BalancePrueba() {
   const hoy = new Date().toISOString().slice(0, 10);
@@ -56,9 +67,10 @@ export default function BalancePrueba() {
 
   useEffect(() => { void cargar(); }, []);
 
+  const difference=data?minor(data.totales.debitos)-minor(data.totales.creditos):0n;
   // Agrupar por tipo
   const grupos = data
-    ? (["activo", "pasivo", "patrimonio", "ingreso", "egreso"] as const).map((tipo) => ({
+    ? Array.from(new Set([...Object.keys(TIPO_LABEL),...data.cuentas.map(c=>c.tipo)])).map((tipo) => ({
         tipo,
         cuentas: data.cuentas.filter((c) => c.tipo === tipo),
       })).filter((g) => g.cuentas.length > 0)
@@ -114,16 +126,16 @@ export default function BalancePrueba() {
         <>
           {/* Cuadratura */}
           <div className={`rounded-xl px-5 py-3 flex items-center gap-3 text-sm font-medium ${
-            Math.abs(data.totales.debitos - data.totales.creditos) < 0.01
+            difference===0n
               ? "bg-green-50 border border-green-200 text-green-800"
               : "bg-red-50 border border-red-200 text-red-700"
           }`}>
-            {Math.abs(data.totales.debitos - data.totales.creditos) < 0.01
+            {difference===0n
               ? "✓ Contabilidad cuadrada — débitos = créditos"
-              : `⚠ Descuadre: diferencia de $${Math.abs(data.totales.debitos - data.totales.creditos).toLocaleString("es-CO")}`}
+              : `⚠ Descuadre: diferencia de ${cop(difference)}`}
           </div>
 
-          <Card className="overflow-hidden">
+          <Card className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-gray-50 border-b border-gray-200 text-xs text-gray-500 uppercase tracking-wide">
@@ -137,10 +149,10 @@ export default function BalancePrueba() {
               </thead>
               <tbody>
                 {grupos.map((grupo) => (
-                  <>
+                  <Fragment key={grupo.tipo}>
                     <tr key={`hdr-${grupo.tipo}`} className="bg-gray-100">
                       <td colSpan={6} className="px-4 py-1.5 text-xs font-semibold text-gray-600 uppercase tracking-wider">
-                        {TIPO_LABEL[grupo.tipo]}
+                        {TIPO_LABEL[grupo.tipo]??grupo.tipo}
                       </td>
                     </tr>
                     {grupo.cuentas.map((c) => (
@@ -155,22 +167,22 @@ export default function BalancePrueba() {
                     ))}
                     <tr key={`sub-${grupo.tipo}`} className="border-t border-gray-200 bg-gray-50">
                       <td colSpan={2} className="px-4 py-2 text-xs font-semibold text-gray-600 text-right">
-                        Subtotal {TIPO_LABEL[grupo.tipo]}
+                        Subtotal {TIPO_LABEL[grupo.tipo]??grupo.tipo}
                       </td>
                       <td className="px-4 py-2 text-right text-xs font-semibold text-gray-700">
-                        {cop(grupo.cuentas.reduce((s, c) => s + c.debitos, 0))}
+                        {cop(grupo.cuentas.reduce((s, c) => s + minor(c.debitos), 0n))}
                       </td>
                       <td className="px-4 py-2 text-right text-xs font-semibold text-gray-700">
-                        {cop(grupo.cuentas.reduce((s, c) => s + c.creditos, 0))}
+                        {cop(grupo.cuentas.reduce((s, c) => s + minor(c.creditos), 0n))}
                       </td>
                       <td className="px-4 py-2 text-right text-xs font-semibold text-gray-700">
-                        {cop(grupo.cuentas.reduce((s, c) => s + c.saldo_debito, 0))}
+                        {cop(grupo.cuentas.reduce((s, c) => s + minor(c.saldo_debito), 0n))}
                       </td>
                       <td className="px-4 py-2 text-right text-xs font-semibold text-gray-700">
-                        {cop(grupo.cuentas.reduce((s, c) => s + c.saldo_credito, 0))}
+                        {cop(grupo.cuentas.reduce((s, c) => s + minor(c.saldo_credito), 0n))}
                       </td>
                     </tr>
-                  </>
+                  </Fragment>
                 ))}
 
                 {/* Totales */}

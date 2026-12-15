@@ -1,3 +1,4 @@
+import {listMerchandise,settleMerchandise} from '../services/merchandise.service.js';
 import {publicErrorMessage} from '../lib/safe-router.js';
 import {recordInput,searchPage} from '../lib/record-input.js';
 import {financialProtocol} from "../middleware/financial-protocol.js";
@@ -72,7 +73,9 @@ router.get("/proveedores/:id", async (req, res) => {
     totalPendiente: sql`coalesce(sum(${gastos.total}) filter (where ${pendingSupplierExpense}), 0)`.mapWith(Number),
   }).from(gastos).where(and(eq(gastos.proveedor_id, prov.id), eq(gastos.tenant_id, req.tenantId)));
 
-  res.json({ ...prov, historial, totalCompras, totalPendiente });
+  const [stock] = await db.execute(sql`SELECT coalesce(sum(total),0) total,coalesce(sum(balance),0) balance
+    FROM merchandise_balances WHERE tenant_id=${req.tenantId} AND supplier=${prov.id}`);
+  res.json({ ...prov, historial, totalCompras, totalPendiente, comprasMercancia:stock.total, saldoMercancia:stock.balance });
 });
 
 router.patch("/proveedores/:id", requireContableOperativo, async (req, res) => {
@@ -173,6 +176,17 @@ router.get("/cuentas-por-pagar", async (req, res) => {
     .orderBy(gastos.fecha_vencimiento);
 
   res.json(rows);
+});
+
+router.get('/mercancia', requireContableOperativo, async (req,res)=>{
+  res.json(await listMerchandise(req.tenantId));
+});
+router.post('/mercancia/:id', financialProtocol, requireContableOperativo, async (req,res)=>{
+  try {
+    res.status(201).json(await settleMerchandise(req.tenantId,req.userId,req.header('Idempotency-Key')!,req.params.id,req.body));
+  } catch (err) {
+    res.status(409).json({error:publicErrorMessage(err,'Revisa la obligación y el pago.')});
+  }
 });
 
 // GET /api/gastos/:id

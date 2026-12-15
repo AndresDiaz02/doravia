@@ -94,10 +94,15 @@ export async function openValuation(tenant: string, input: {
         const [k] = await tx.execute(sql `SELECT coalesce(sum(CASE WHEN tipo='salida' THEN -cantidad ELSE cantidad END),0)::text q FROM movimientos_inventario WHERE tenant_id=${tenant}::uuid AND producto_id=${input.product_id}::uuid AND bodega_id=${input.warehouse_id}::uuid`);
         if (scaled(String(k.q), 4) !== q)
             throw Error('Apertura no coincide con kardex');
+        if (q === 0n && input.ledger_entry_id) throw Error('Apertura cero sin asiento');
         if (q > 0n) {
             if (!input.ledger_entry_id)
                 throw Error('Conciliación contable explícita requerida');
-            const [book] = await tx.execute(sql `SELECT a.id,coalesce(sum(l.debito-l.credito),0)::text value FROM asientos_contables a JOIN lineas_asiento l ON l.asiento_id=a.id WHERE a.id=${input.ledger_entry_id}::uuid AND a.tenant_id=${tenant}::uuid AND a.integrity_version=1 AND a.fecha<=${input.date}::date AND l.cuenta_id=${String(policy.stock_account_id)}::uuid GROUP BY a.id`);
+            const [authorized] = await tx.execute(sql`SELECT id FROM asientos_contables
+              WHERE tenant_id=${tenant} AND id=${input.ledger_entry_id} AND source_type IS NULL
+              AND reverses_id IS NULL AND integrity_version=1 FOR UPDATE`);
+            if (!authorized) throw Error('Se requiere un asiento manual revisado de la empresa.');
+            const [book] = await tx.execute(sql `SELECT a.id,coalesce(sum(l.debito-l.credito),0)::text value FROM asientos_contables a JOIN lineas_asiento l ON l.asiento_id=a.id WHERE a.id=${input.ledger_entry_id}::uuid AND a.tenant_id=${tenant}::uuid AND a.integrity_version=1 AND NOT EXISTS(SELECT 1 FROM asientos_contables r WHERE r.reverses_id=a.id) AND a.fecha<=${input.date}::date AND l.cuenta_id=${String(policy.stock_account_id)}::uuid GROUP BY a.id`);
             if (!book || scaled(String(book.value), 2) !== v)
                 throw Error('Apertura no coincide con asiento de inventario revisado');
         }

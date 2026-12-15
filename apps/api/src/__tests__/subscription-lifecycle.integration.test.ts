@@ -437,9 +437,14 @@ describe("SUB001 synthetic PostgreSQL lifecycle and isolation", () => {
             await create("inventario/valoracion/apertura", { product_id:product.id, warehouse_id:warehouse.id,
                 quantity:"0", value_cop:"0", date:now().toISOString().slice(0,10), evidence:"Synthetic zero opening for QA-002" });
             const key = randomUUID();
-            const receipt = await create("inventario/recibir-lote",lot,key);
+            for (const path of ["inventario/recibir-lote","inventario/entrada","inventario/valoracion/operacion"])
+                expect((await post(path,{...lot,kind:"receipt"},token)).body.code).toBe("SUPPLIER_DOCUMENT_REQUIRED");
+            const [supplier] = await d.db.execute(sql`INSERT INTO proveedores(tenant_id,nombre) VALUES(${id},'Proveedor QA') RETURNING id`);
+            const purchase = {supplier:supplier.id,document:"FC-01",date:now().toISOString().slice(0,10),
+                lines:[{product_id:product.id,warehouse_id:warehouse.id,quantity:"10",unit_cost:"300"}]};
+            const receipt = await create("inventario/valoracion/recepcion",purchase,key);
             expect(receipt.id).toBeTruthy();
-            expect((await post("inventario/recibir-lote",lot,token,key)).body.id).toBe(receipt.id);
+            expect((await post("inventario/valoracion/recepcion",purchase,token,key)).body.id).toBe(receipt.id);
         } finally {
             vi.unstubAllEnvs();
         }

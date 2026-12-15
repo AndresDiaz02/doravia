@@ -41,3 +41,5 @@ backups/
 .ci-regenerable/
 .ci-evidence/
 __pycache__/
+/apps/web/dist-qa002/
+/apps/pos/dist-qa002/

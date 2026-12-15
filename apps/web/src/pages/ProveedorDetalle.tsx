@@ -33,6 +33,8 @@ interface ProveedorDetalle {
   observaciones: string | null;
   activo: boolean;
   historial: GastoHistorial[];
+  saldoMercancia: string;
+  comprasMercancia: string;
   totalCompras: number;
   totalPendiente: number;
 }
@@ -170,7 +172,8 @@ export default function ProveedorDetalle() {
         </Card>
         <Card>
           <CardContent className="pt-4">
-            <p className="text-xs text-gray-500">Saldo pendiente (CxP)</p>
+            <p className="text-xs text-gray-500">Mercancía pendiente · {prov.saldoMercancia} COP</p>
+            <p className="text-xs text-gray-500">Saldo pendiente de gastos</p>
             <p className={`text-xl font-semibold ${prov.totalPendiente > 0 ? "text-red-600" : "text-gray-900"}`}>
               {cop(prov.totalPendiente)}
             </p>

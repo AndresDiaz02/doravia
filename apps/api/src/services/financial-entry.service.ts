@@ -7,7 +7,7 @@ export async function postFinancialEntry(tx: FinancialTx, tenant: string, source
     account_id: string;
     debit?: string;
     credit?: string;
-}[]) {
+}[], link?: {id:string; reverses?:string}) {
     await verificarPeriodoAbierto(tenant, date, tx);
     await tx.execute(sql `SELECT pg_advisory_xact_lock(hashtext(${'fin002:entry:' + tenant + ':' + source + ':' + reference}))`);
     const [old] = await tx.select().from(asientos_contables).where(and(eq(asientos_contables.tenant_id, tenant), eq(asientos_contables.source_type, source), eq(asientos_contables.referencia_id, reference)));
@@ -29,7 +29,7 @@ export async function postFinancialEntry(tx: FinancialTx, tenant: string, source
         if (!a || !a.activo || (a.tenant_id !== null && a.tenant_id !== tenant))
             throw Error('Cuenta contable ajena o inactiva');
     }
-    const [entry] = await tx.insert(asientos_contables).values({ tenant_id: tenant, numero: await siguienteNumeroAsiento(tenant, Number(date.slice(0, 4)), tx), fecha: date, descripcion: description.slice(0, 300), origen: 'ajuste', integrity_version: 1, source_type: source, referencia_id: reference }).returning();
+    const [entry] = await tx.insert(asientos_contables).values({ id:link?.id, reverses_id:link?.reverses, tenant_id: tenant, numero: await siguienteNumeroAsiento(tenant, Number(date.slice(0, 4)), tx), fecha: date, descripcion: description.slice(0, 300), origen: 'ajuste', integrity_version: 1, source_type: source, referencia_id: reference }).returning();
     await tx.insert(lineas_asiento).values(lines.map(l => ({ asiento_id: entry.id, cuenta_id: l.account_id, debito: amount(cents(l.debit ?? '0')), credito: amount(cents(l.credit ?? '0')) })));
     return entry.id;
 }

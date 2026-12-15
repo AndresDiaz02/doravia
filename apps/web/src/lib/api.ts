@@ -87,6 +87,10 @@ export async function apiFetch<T>(
 
   if (!res.ok) {
     const body = await res.json().catch(() => ({})) as { error?: string; code?: string };
+    // A rejected transaction left no posting. Preserve pending keys for transport failures.
+    if (res.status === 409 && /^\/api\/(gastos\/mercancia\/[^/]+|inventario\/valoracion\/(apertura|recepcion))$/.test(path)) {
+      financialIntent?.acknowledge();
+    }
     if (res.status === 403 && body.code === "SETUP_REQUIRED") {
       if (window.location.pathname !== "/onboarding") window.location.href = "/onboarding";
       throw new ApiError(403, body.error ?? "Configuración requerida.");

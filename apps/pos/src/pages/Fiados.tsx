@@ -84,9 +84,10 @@ export default function Cuentas({ cajaId }: Props) {
     }
   }
 
-  async function abrirDetalle(id: string) {
+  async function abrirDetalle(id: string, refresh = false) {
     const data = await apiFetch<CuentaDetalle>(`/api/pos/fiados/${id}`);
-    setDetalle(data);
+    // Un abono puede terminar después de cerrar la ficha o abrir otra cuenta.
+    setDetalle(current => refresh && current?.id !== id ? current : data);
   }
 
   function calcularItem(idx: number, field: "cantidad" | "precio_unitario", value: string) {
@@ -159,7 +160,7 @@ export default function Cuentas({ cajaId }: Props) {
       setShowAbono(false);
       setMontoAbono("");
       // Recarga detalle y lista
-      void abrirDetalle(detalle.id);
+      void abrirDetalle(detalle.id,true);
       void cargarCuentas();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Error al registrar abono.");
@@ -277,7 +278,7 @@ export default function Cuentas({ cajaId }: Props) {
                 <p className="font-bold text-gray-900 dark:text-white">{detalle.nombre_cliente}</p>
                 {detalle.telefono_cliente && <p className="text-xs text-gray-400">{detalle.telefono_cliente}</p>}
               </div>
-              <button onClick={() => setDetalle(null)} className="text-gray-400 hover:text-gray-600">
+              <button aria-label="Cerrar detalle de cartera" onClick={() => { setDetalle(null); setShowAbono(false); }} className="text-gray-400 hover:text-gray-600">
                 <X className="h-5 w-5" />
               </button>
             </div>

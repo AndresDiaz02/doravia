@@ -1,6 +1,7 @@
+import {GoodsReceipt} from "../components/Merchandise";
 import {RemoteRecordSelect} from '../components/RemoteRecordSelect';
 import {startFinancialIntent} from "../lib/api";
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { apiFetch, descargarExcel } from "../lib/api";
 import { Card, CardContent } from "../components/ui/card";
 import { Button } from "../components/ui/button";
@@ -70,7 +71,7 @@ const TUTORIAL_INVENTARIO = [
 ];
 
 export default function Inventario() {
-  const { plan, isContador } = useAuth();
+  const { plan, isContador, user } = useAuth();
   const puedeIA = (plan?.features as Record<string, boolean> | undefined)?.ia_asistente === true;
   const { mostrar: mostrarTutorial, cerrar: cerrarTutorial, relanzar: relanzarTutorial } = useTutorial("inventario");
   const [tab, setTab] = useState<TabActiva>("stock");
@@ -93,6 +94,14 @@ export default function Inventario() {
   });
   const [guardando, setGuardando] = useState(false);
   const [busquedaStock, setBusquedaStock] = useState("");
+
+  const [valued,setValued]=useState<boolean>();
+  useEffect(()=>{
+    if(user?.role==="admin") {
+      void apiFetch<unknown[]>("/api/inventario/valoracion").then(rows=>setValued(rows.length>0))
+        .catch(()=>setError("No se pudo comprobar la política de valoración."));
+    }
+  },[user?.role]);
 
   async function cargarDatos() {
     try {
@@ -179,7 +188,7 @@ export default function Inventario() {
           <Button variant="secondary" onClick={() => void descargarExcel("/api/exportar/inventario", "inventario_movimientos.xlsx")} title="Exportar movimientos a Excel">
             <FileDown className="h-4 w-4" />
           </Button>
-          {puedeIA && !isContador && (
+          {puedeIA && !isContador && (user?.role!=="admin"||valued===false) && (
             <RecibirMercanciaIA bodegas={bodegas} productos={productos} onSuccess={cargarDatos} />
           )}
           {!isContador && (
@@ -190,14 +199,15 @@ export default function Inventario() {
               <Button variant="secondary" onClick={() => abrirDialog("ajuste")}>
                 <SlidersHorizontal className="w-4 h-4 mr-1" /> Ajuste
               </Button>
-              <Button onClick={() => abrirDialog("entrada")}>
+              {(user?.role!=="admin"||valued===false) && <Button onClick={() => abrirDialog("entrada")}>
                 <ArrowDown className="w-4 h-4 mr-1" /> Entrada
-              </Button>
+              </Button>}
             </>
           )}
         </div>
       </div>
 
+      {user?.role==="admin" && valued && <GoodsReceipt warehouses={bodegas} refresh={cargarDatos}/>}
       {error && (
         <div className="mb-4 rounded-md bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700 dark:border-red-900/70 dark:bg-red-950/40 dark:text-red-200">
           {error}

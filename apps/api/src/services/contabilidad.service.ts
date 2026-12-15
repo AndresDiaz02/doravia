@@ -856,6 +856,8 @@ export async function revertirAsiento(tenantId:string,originalId:string,fecha:st
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`fin001:reversal:${tenantId}:${originalId}`}))`);
   const [original]=await tx.select().from(asientos_contables).where(and(eq(asientos_contables.id,originalId),eq(asientos_contables.tenant_id,tenantId))).for("update");
   if(!original)throw Error("Asiento no encontrado en la empresa vigente.");
+  const [opening]=await tx.execute(sql`SELECT 1 FROM fin002_stock WHERE tenant_id=${tenantId} AND opening_entry_id=${originalId}`);
+  if(opening)throw Error('El asiento respalda una apertura de inventario. Requiere revisión contable.');
   if(original.source_type&&original.source_type!=='reversion')throw Error('SOURCE_WORKFLOW_REVERSAL_REQUIRED: debe revertirse el documento y sus auxiliares en conjunto.');
   if(original.reverses_id)throw Error("Revertir una reversión requiere revisión contable.");
   const [existing]=await tx.select().from(asientos_contables).where(and(eq(asientos_contables.tenant_id,tenantId),eq(asientos_contables.reverses_id,originalId)));

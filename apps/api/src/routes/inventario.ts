@@ -201,7 +201,7 @@ router.get("/movimientos", async (req, res) => {
 router.post("/entrada", financialProtocol, async (req, res) => {
   try {
     const managed=await db.execute(sql`SELECT tenant_id FROM fin002_policies WHERE tenant_id=${req.tenantId}::uuid`);
-    if(managed.length){const result=await executeValuation(req.tenantId,{kind:'receipt',date:req.body.fecha??new Date().toISOString().slice(0,10),evidence:req.body.observaciones,lines:[{product_id:req.body.producto_id,warehouse_id:req.body.bodega_id,quantity:String(req.body.cantidad),unit_cost:req.body.costo_unitario==null?undefined:String(req.body.costo_unitario)}]},req.header("Idempotency-Key")!);return res.status(201).json(result);}
+    if(managed.length) return res.status(409).json({error:"Usa Recepción valorizada y apertura en Inventario con proveedor y documento.",code:"SUPPLIER_DOCUMENT_REQUIRED"});
 
     const { bodega_id, producto_id, cantidad, costo_unitario, observaciones } = req.body;
 
@@ -324,7 +324,7 @@ router.post("/recibir-lote", financialProtocol, async (req, res) => {
     if (!bodega) return res.status(404).json({ error: "Bodega no encontrada." });
 
     const policy=await db.execute(sql`SELECT tenant_id FROM fin002_policies WHERE tenant_id=${req.tenantId}::uuid`);
-    if(policy.length){if(items.some(i=>i.nuevo_precio_venta!=null))return res.status(422).json({error:'Cambiar el precio comercial requiere una operación explícita independiente.'});if(crear_gasto) return res.status(409).json({error:"Compra valorizada requiere contrapartida y conciliación de proveedor; no se crea gasto duplicado. Envía crear_gasto=false."});const result=await executeValuation(req.tenantId,{kind:"receipt",date:fecha??new Date().toISOString().slice(0,10),evidence:observaciones,lines:items.map(i=>({product_id:i.producto_id,warehouse_id:bodega_id,quantity:String(i.cantidad),unit_cost:String(i.precio_costo)}))},req.header("Idempotency-Key")!);return res.status(201).json(result);}
+    if(policy.length) return res.status(409).json({error:"Usa Recepción valorizada y apertura en Inventario con proveedor y documento.",code:"SUPPLIER_DOCUMENT_REQUIRED"});
     const result=await financialOperation(req.tenantId,"inventory.receive",req.header("Idempotency-Key"),req.body,async tx=>{
     await verificarPeriodoAbierto(req.tenantId,fecha??new Date().toISOString().slice(0,10),tx);
     const fechaUso = fecha ?? new Date().toISOString().slice(0, 10);

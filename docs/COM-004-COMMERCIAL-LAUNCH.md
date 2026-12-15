@@ -1,5 +1,7 @@
 # COM-004 — Consolidación comercial y preparación de lanzamiento
 
+> Actualización del fundador. Consultar la [decisión condicionada v2](COM-004-DECISION.md) para los precios y las reglas de lanzamiento. Este informe conserva la revisión histórica v1.
+
 Fecha: 12 de diciembre de 2026. Repositorio AndresDiaz02/doravia. Base verificada `f734d604272668d6af017a8a4cbcb64cc7cb4e48`; rama local `feat/com-004-commercial-launch`. SHA final y hashes en DELIVERY.json externo para evitar autorreferencia. Sin push, despliegues, migraciones remotas, cobros, emisiones ni IA facturable.
 
 ## Resumen ejecutivo

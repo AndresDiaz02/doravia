@@ -1,4 +1,10 @@
 import{beforeEach,afterEach,it,expect,vi}from'vitest';import{plemsiDestination,plemsiHTTP,plemsiResponseText,plemsiHTTPError}from'../services/fiscal/plemsi-transport.js';import{fiscalProviderProfile}from'@workspace/shared';
+// Keep transport tests independent of CI secrets and the caller's fiscal configuration.
+beforeEach(() => {
+  vi.stubGlobal('fetch', vi.fn(() => { throw Error('UNEXPECTED_NETWORK_REQUEST'); }));
+  vi.stubEnv('FE001_ALLOW_SYNTHETIC', 'true');
+  vi.stubEnv('DATABASE_URL', 'postgresql://127.0.0.1:5432/doravia_test_plemsi');
+});
 afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs()});
 it.each(['http://pruebas.plemsi.com/api/billing/invoice','https://evil.invalid/api/x','https://pruebas.plemsi.com.evil.invalid/api/x','https://user:password@api.plemsi.com/api/x','https://api.plemsi.com:444/api/x','https://api.plemsi.com/api/x?token=SECRET','https://api.plemsi.com/api/%2e%2e/x','https://api.plemsi.com/api/x/../secret','https://api.plemsi.com/api/%252e%252e/x','https://api.plemsi.com/secret','https://127.0.0.1/api/x'])('rejects unsafe destination %s',u=>expect(()=>plemsiDestination(u)).toThrow());
 it('one bounded request with redirect rejection; never automatic retry',async()=>{const f=vi.fn().mockResolvedValue(new Response('oops',{status:429}));vi.stubGlobal('fetch',f);const r=await plemsiHTTP('https://pruebas.plemsi.com/api/billing/invoice',{method:'POST',headers:{Authorization:'Bearer SYNTHETIC'}});expect(r.status).toBe(429);expect(f).toHaveBeenCalledTimes(1);expect(f.mock.calls[0][1].redirect).toBe('error');expect(f.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal)});

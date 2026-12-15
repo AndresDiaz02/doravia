@@ -59,8 +59,16 @@ jobs:
           # oculte fallos reales de la suite.
           DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/doravia_test_qa
       - name: API PostgreSQL integration tests
-        run: pnpm --filter @workspace/api test:integration
+        # Isolated fixtures only. These keys expire with the test process.
+        run: |
+          export JWT_SECRET="$(openssl rand -hex 32)"
+          export ENCRYPTION_KEY="$(openssl rand -base64 32)"
+          pnpm --filter @workspace/api test:integration
         env:
+          FE001_ALLOW_SYNTHETIC: "true"
+          NOM001_ALLOW_SYNTHETIC: "true"
+          AI001_ALLOW_SYNTHETIC: "true"
+          OPS_CRONS_ENABLED: "false"
           DATABASE_URL_TEST: postgresql://postgres:postgres@127.0.0.1:5432/doravia_test_qa
           DORAVIA_QA_ALLOW_SCHEMA_RESET: "true"
           DORAVIA_QA_ALLOW_CONTAINER_SERVER: "true"
